@@ -1,2 +1,3 @@
-// Domain and platform Drizzle schemas will be exported progressively per Vertical Slice.
-export {};
+export * from "./platform";
+export * from "./assets";
+export * from "./oil";

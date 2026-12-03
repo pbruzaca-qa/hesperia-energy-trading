@@ -8,9 +8,17 @@ if (typeof process.loadEnvFile === "function") {
   }
 }
 
-const databaseUrl = process.env.DATABASE_URL;
+const useTestDb = process.env.DRIZZLE_USE_TEST_DB === "true";
+const databaseUrl = useTestDb
+  ? process.env.TEST_DATABASE_URL
+  : process.env.DATABASE_URL;
+
 if (!databaseUrl) {
-  throw new Error("DATABASE_URL environment variable is required for Drizzle Kit.");
+  throw new Error(
+    useTestDb
+      ? "TEST_DATABASE_URL environment variable is required when DRIZZLE_USE_TEST_DB=true."
+      : "DATABASE_URL environment variable is required for Drizzle Kit."
+  );
 }
 
 export default defineConfig({
