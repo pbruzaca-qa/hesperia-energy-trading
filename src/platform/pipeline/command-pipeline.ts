@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
 import type { NextResponse } from "next/server";
 import type { z } from "zod";
 import { getDb, type HesperiaDb, type HesperiaTransaction } from "@/db";
@@ -56,6 +56,17 @@ export type ExecuteCommandParams<TInput, TOutput> = {
   }) => Promise<CommandHandlerResult<TOutput>>;
 };
 
+function computeIdempotencyAdvisoryLockKey(
+  workspaceId: string,
+  route: string,
+  idempotencyKey: string
+): string {
+  const digest = createHash("sha256")
+    .update(`${workspaceId}\0${route}\0${idempotencyKey}`)
+    .digest();
+  return digest.readBigInt64BE(0).toString();
+}
+
 export async function executeCommand<TInput, TOutput>(
   params: ExecuteCommandParams<TInput, TOutput>
 ): Promise<NextResponse<SuccessEnvelope<TOutput> | ErrorEnvelope>> {
@@ -81,6 +92,7 @@ export async function executeCommand<TInput, TOutput>(
         },
       });
     }
+
     return buildErrorResponse({
       status: 500,
       code: "INTERNAL_ERROR",
@@ -219,77 +231,61 @@ export async function executeCommand<TInput, TOutput>(
     });
   }
 
-  // 4. Idempotency check
+  // 4 & 5. Atomic Idempotency (advisory-locked inside TX) + Business TX + ACID audit
   const idempotencyKey = params.request.headers.get("Idempotency-Key")?.trim();
   const requestHash = computeCanonicalRequestHash(params.route, parsed.data);
-
-  if (idempotencyKey && !qaEval.disableIdempotency) {
-    const [existing] = await db
-      .select()
-      .from(idempotencyRecords)
-      .where(
-        and(
-          eq(idempotencyRecords.workspaceId, ctx.workspace.id),
-          eq(idempotencyRecords.route, params.route),
-          eq(idempotencyRecords.idempotencyKey, idempotencyKey),
-          eq(idempotencyRecords.qaIdempotencyBypassed, false)
-        )
-      )
-      .limit(1);
-
-    if (existing) {
-      if (existing.requestHash !== requestHash) {
-        const reason =
-          "Idempotency-Key reuse with divergent request payload is forbidden.";
-
-        await recordAuditIndependent(
-          {
-            workspaceId: ctx.workspace.id,
-            resetEpoch: ctx.workspace.resetEpoch,
-            sessionId: ctx.session.id,
-            actorId: ctx.actor.id,
-            correlationId,
-            eventCategory: "BUSINESS",
-            action: params.action,
-            entityType: params.entityType,
-            entityId: null,
-            beforeState: null,
-            afterState: { idempotencyKey },
-            outcome: "REJECTED",
-            reason,
-            qaInjectedFault: false,
-            simulatedAt: ctx.workspace.simulatedNow,
-          },
-          db
-        );
-
-        return buildErrorResponse({
-          status: 409,
-          code: "IDEMPOTENCY_CONFLICT",
-          message: reason,
-          meta: baseMeta(false),
-        });
-      }
-
-      const stored = existing.responseBody as SuccessEnvelope<TOutput>;
-      return buildSuccessResponse({
-        status: existing.responseStatus,
-        data: stored.data,
-        meta: {
-          ...stored.meta,
-          correlationId,
-          replayedIdempotency: true,
-        },
-      });
-    }
-  }
-
   const idempotencyBypassActive =
     Boolean(idempotencyKey) && qaEval.disableIdempotency;
 
-  // 5. Business transaction + ACID audit + idempotency persistence
   try {
     const txOutcome = await db.transaction(async (tx) => {
+      if (idempotencyKey && !qaEval.disableIdempotency) {
+        const lockKey = computeIdempotencyAdvisoryLockKey(
+          ctx.workspace.id,
+          params.route,
+          idempotencyKey
+        );
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(${sql.raw(lockKey)}::bigint)`
+        );
+
+        const [existing] = await tx
+          .select()
+          .from(idempotencyRecords)
+          .where(
+            and(
+              eq(idempotencyRecords.workspaceId, ctx.workspace.id),
+              eq(idempotencyRecords.route, params.route),
+              eq(idempotencyRecords.idempotencyKey, idempotencyKey),
+              eq(idempotencyRecords.qaIdempotencyBypassed, false)
+            )
+          )
+          .limit(1);
+
+        if (existing) {
+          if (existing.requestHash !== requestHash) {
+            throw new HesperiaAppError({
+              status: 409,
+              code: "IDEMPOTENCY_CONFLICT",
+              message:
+                "Idempotency-Key reuse with divergent request payload is forbidden.",
+              details: { idempotencyKey },
+            });
+          }
+
+          const stored = existing.responseBody as SuccessEnvelope<TOutput>;
+          return {
+            status: existing.responseStatus,
+            data: stored.data,
+            meta: {
+              ...stored.meta,
+              correlationId,
+              replayedIdempotency: true,
+            },
+          };
+        }
+      }
+
       const result = await params.handler({
         tx,
         ctx,

@@ -23,6 +23,7 @@ import {
   computeScheduleDeviation,
   computeTradeNotionalMinor,
   formatScaledDecimal,
+  OIL_CONSTANTS,
   parseScaledDecimal,
   resolveContractUnitPriceMinor,
   validatePowerReservation,
@@ -267,7 +268,6 @@ export async function reviewTrade(params: {
 
   const requiredPerm =
     input.decision === "APPROVE" ? "trade:approve" : "trade:reject";
-
   if (!ctx.permissions.has(requiredPerm)) {
     throw new HesperiaAppError({
       status: 403,
@@ -462,7 +462,6 @@ export async function allocateScheduleFromTrade(params: {
     "Scheduled quantity"
   );
   const tradeQtyScaled = parseScaledDecimal(trade.quantity, 4, "Trade quantity");
-
   if (schedScaled <= 0n || schedScaled > tradeQtyScaled) {
     throw new HesperiaAppError({
       status: 422,
@@ -516,6 +515,47 @@ export async function allocateScheduleFromTrade(params: {
           updatedAt: new Date(),
         })
         .where(and(eq(oilTanks.workspaceId, wsId), eq(oilTanks.id, tank.id)));
+    } else {
+      const pendingBuySchedules = await tx
+        .select({ scheduledQuantity: schedules.scheduledQuantity })
+        .from(schedules)
+        .innerJoin(
+          trades,
+          and(
+            eq(trades.workspaceId, schedules.workspaceId),
+            eq(trades.id, schedules.tradeId)
+          )
+        )
+        .where(
+          and(
+            eq(schedules.workspaceId, wsId),
+            eq(schedules.sourceEntityType, "OIL_TANK"),
+            eq(schedules.sourceEntityId, tank.id),
+            eq(schedules.status, "SCHEDULED"),
+            eq(trades.side, "BUY")
+          )
+        );
+
+      let pendingInboundScaled = 0n;
+      for (const s of pendingBuySchedules) {
+        pendingInboundScaled += parseScaledDecimal(
+          s.scheduledQuantity,
+          4,
+          "Pending scheduled quantity"
+        );
+      }
+
+      const phys = parseScaledDecimal(tank.physicalVolumeBbl, 4);
+      const capacity = parseScaledDecimal(tank.capacityBbl, 4);
+      if (phys + pendingInboundScaled + schedScaled > capacity) {
+        const remainingHeadroom = capacity - phys - pendingInboundScaled;
+        const safeHeadroom = remainingHeadroom > 0n ? remainingHeadroom : 0n;
+        throw new HesperiaAppError({
+          status: 422,
+          code: "VALIDATION_ERROR",
+          message: `Inbound oil schedule exceeds tank capacity in ${tank.code} (available headroom ${formatScaledDecimal(safeHeadroom, 4)} bbl, requested ${schedQtyStr} bbl).`,
+        });
+      }
     }
   } else if (input.sourceEntityType === "GAS_STREAM") {
     const [stream] = await tx
@@ -806,6 +846,7 @@ export async function deliverSchedule(params: {
 
     const phys = parseScaledDecimal(tank.physicalVolumeBbl, 4);
     const res = parseScaledDecimal(tank.reservedVolumeBbl, 4);
+    const capacity = parseScaledDecimal(tank.capacityBbl, 4);
     const nextPhys =
       trade.side === "SELL" ? phys - deliveredScaled : phys + deliveredScaled;
     const nextRes =
@@ -815,13 +856,37 @@ export async function deliverSchedule(params: {
           : 0n
         : res;
 
+    if (nextPhys < 0n || nextPhys < nextRes) {
+      throw new HesperiaAppError({
+        status: 422,
+        code: "VALIDATION_ERROR",
+        message: `Insufficient physical oil inventory in ${tank.code} (physical ${tank.physicalVolumeBbl} bbl).`,
+      });
+    }
+
+    if (nextPhys > capacity) {
+      throw new HesperiaAppError({
+        status: 422,
+        code: "VALIDATION_ERROR",
+        message: `Inbound delivery exceeds tank capacity (${tank.capacityBbl} bbl) in ${tank.code}.`,
+      });
+    }
+
     if (deliveredScaled > 0n) {
+      const refTempC =
+        tank.referenceTemp === "15C"
+          ? OIL_CONSTANTS.INTERNAL_TEMP_REF_C
+          : ((OIL_CONSTANTS.CONTRACT_ALT_TEMP_REF_F - 32) * 5) / 9;
       const thermal = calculateOilThermalCorrection({
         observedVolume: Number(dev.deliveredQuantity),
         observedUnit: "bbl",
-        observedTempC: tank.referenceTemp === "15C" ? 15 : 15.56,
+        observedTempC: refTempC,
         apiGravity: Number(tank.apiGravity),
       });
+      const governingVcfStr =
+        tank.referenceTemp === "15C"
+          ? thermal.vcfTo15C.toFixed(6)
+          : thermal.vcfTo60F.toFixed(6);
 
       await tx.insert(oilMovements).values({
         workspaceId: wsId,
@@ -829,10 +894,10 @@ export async function deliverSchedule(params: {
         movementType: trade.side === "SELL" ? "DELIVERY" : "RECEIPT",
         observedVolume: dev.deliveredQuantity,
         observedUnit: "bbl",
-        observedTempC: tank.referenceTemp === "15C" ? "15.00" : "15.56",
+        observedTempC: refTempC.toFixed(2),
         apiGravity: thermal.apiGravity.toFixed(2),
         densityKgM3: thermal.densityKgM3.toFixed(3),
-        vcfFactor: "1.000000",
+        vcfFactor: governingVcfStr,
         volume15cBbl: thermal.volume15cBbl.toFixed(4),
         volume60fBbl: thermal.volume60fBbl.toFixed(4),
         sourceRef: sched.scheduleNumber,
@@ -877,6 +942,14 @@ export async function deliverSchedule(params: {
           ? res - scheduledScaled
           : 0n
         : res;
+
+    if (nextPhys < 0n || nextPhys < nextRes) {
+      throw new HesperiaAppError({
+        status: 422,
+        code: "VALIDATION_ERROR",
+        message: `Insufficient physical gas inventory in ${stream.code} (physical ${stream.physicalVolumeSm3} Sm3).`,
+      });
+    }
 
     if (deliveredScaled > 0n) {
       const metrics = calculateGasMovementMetrics({
