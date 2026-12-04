@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import type { HesperiaDb, HesperiaTransaction } from "@/db";
 import {
   actors,
@@ -9,13 +9,23 @@ import {
   assets,
   departments,
   facilities,
+  gasMovements,
+  gasStreams,
+  inspections,
+  oilMovements,
   oilProductionUnits,
+  oilTanks,
+  powerCapacityReservations,
+  powerGenerationRecords,
+  powerUnits,
+  preventivePlans,
   qaFaultConfigs,
   rolePermissions,
   roles,
   telemetryPoints,
   telemetryReadings,
   workOrders,
+  workspaceTemporalEvents,
 } from "@/db/schema";
 import type { AuthenticatedContext } from "@/platform/auth/session";
 import { HesperiaAppError } from "@/platform/http/envelope";
@@ -63,6 +73,16 @@ export async function readWorkspaceSnapshot(
     workOrderRows,
     availabilityRows,
     oilUnitRows,
+    oilTankRows,
+    oilMovementRows,
+    gasStreamRows,
+    gasMovementRows,
+    powerUnitRows,
+    powerGenerationRows,
+    powerReservationRows,
+    inspectionRows,
+    preventivePlanRows,
+    temporalEventRows,
     qaFaultRows,
   ] = await Promise.all([
     db.select().from(departments).where(eq(departments.workspaceId, wsId)),
@@ -73,7 +93,11 @@ export async function readWorkspaceSnapshot(
       .where(eq(rolePermissions.workspaceId, wsId)),
     db.select().from(actors).where(eq(actors.workspaceId, wsId)),
     db.select().from(facilities).where(eq(facilities.workspaceId, wsId)),
-    db.select().from(assets).where(eq(assets.workspaceId, wsId)),
+    db
+      .select()
+      .from(assets)
+      .where(eq(assets.workspaceId, wsId))
+      .orderBy(asc(assets.code)),
     db
       .select()
       .from(telemetryPoints)
@@ -112,6 +136,65 @@ export async function readWorkspaceSnapshot(
       .select()
       .from(oilProductionUnits)
       .where(eq(oilProductionUnits.workspaceId, wsId)),
+    db
+      .select()
+      .from(oilTanks)
+      .where(eq(oilTanks.workspaceId, wsId))
+      .orderBy(asc(oilTanks.code)),
+    db
+      .select()
+      .from(oilMovements)
+      .where(eq(oilMovements.workspaceId, wsId))
+      .orderBy(desc(oilMovements.simulatedAt), desc(oilMovements.recordedAt))
+      .limit(25),
+    db
+      .select()
+      .from(gasStreams)
+      .where(eq(gasStreams.workspaceId, wsId))
+      .orderBy(asc(gasStreams.code)),
+    db
+      .select()
+      .from(gasMovements)
+      .where(eq(gasMovements.workspaceId, wsId))
+      .orderBy(desc(gasMovements.simulatedAt), desc(gasMovements.recordedAt))
+      .limit(25),
+    db
+      .select()
+      .from(powerUnits)
+      .where(eq(powerUnits.workspaceId, wsId))
+      .orderBy(asc(powerUnits.code)),
+    db
+      .select()
+      .from(powerGenerationRecords)
+      .where(eq(powerGenerationRecords.workspaceId, wsId))
+      .orderBy(
+        desc(powerGenerationRecords.simulatedAt),
+        desc(powerGenerationRecords.recordedAt)
+      )
+      .limit(25),
+    db
+      .select()
+      .from(powerCapacityReservations)
+      .where(eq(powerCapacityReservations.workspaceId, wsId))
+      .orderBy(desc(powerCapacityReservations.windowStart))
+      .limit(25),
+    db
+      .select()
+      .from(inspections)
+      .where(eq(inspections.workspaceId, wsId))
+      .orderBy(desc(inspections.simulatedAt), desc(inspections.recordedAt))
+      .limit(25),
+    db
+      .select()
+      .from(preventivePlans)
+      .where(eq(preventivePlans.workspaceId, wsId))
+      .orderBy(asc(preventivePlans.code)),
+    db
+      .select()
+      .from(workspaceTemporalEvents)
+      .where(eq(workspaceTemporalEvents.workspaceId, wsId))
+      .orderBy(asc(workspaceTemporalEvents.simulatedAt))
+      .limit(25),
     db
       .select()
       .from(qaFaultConfigs)
@@ -172,6 +255,16 @@ export async function readWorkspaceSnapshot(
     workOrders: workOrderRows,
     availabilityEvents: availabilityRows,
     oilUnits: oilUnitRows,
+    oilTanks: oilTankRows,
+    oilMovements: oilMovementRows,
+    gasStreams: gasStreamRows,
+    gasMovements: gasMovementRows,
+    powerUnits: powerUnitRows,
+    powerGenerationRecords: powerGenerationRows,
+    powerReservations: powerReservationRows,
+    inspections: inspectionRows,
+    preventivePlans: preventivePlanRows,
+    temporalEvents: temporalEventRows,
     qaFaultConfig: qaFaultRows[0] ?? null,
   };
 }
@@ -219,7 +312,6 @@ export async function recordTelemetryAndEvaluateAlarm(params: {
 
   const isUnavailableReading =
     input.quality === "ABSENT" || input.quality === "INVALID";
-
   if (isUnavailableReading && input.value !== null) {
     throw new HesperiaAppError({
       status: 422,
@@ -227,7 +319,6 @@ export async function recordTelemetryAndEvaluateAlarm(params: {
       message: `Readings with quality "${input.quality}" must carry a null value.`,
     });
   }
-
   if (!isUnavailableReading && input.value === null) {
     throw new HesperiaAppError({
       status: 422,
@@ -776,7 +867,8 @@ export async function reviewCorrectiveWorkOrder(params: {
     throw new HesperiaAppError({
       status: 422,
       code: "VALIDATION_ERROR",
-      message: "A rejection reason (minimum 3 characters) is required when rejecting a work order.",
+      message:
+        "A rejection reason (minimum 3 characters) is required when rejecting a work order.",
     });
   }
 
@@ -856,7 +948,7 @@ async function recalculateAssetAndOilUnitCapacity(
     .where(and(eq(assets.workspaceId, workspaceId), eq(assets.id, asset.id)))
     .returning();
 
-  const linkedUnits = await tx
+  const linkedOilUnits = await tx
     .select()
     .from(oilProductionUnits)
     .where(
@@ -867,8 +959,8 @@ async function recalculateAssetAndOilUnitCapacity(
     )
     .for("update");
 
-  const updatedUnits = [];
-  for (const unit of linkedUnits) {
+  const updatedOilUnits = [];
+  for (const unit of linkedOilUnits) {
     const cap = calculateAvailableCapacityBpd({
       nominalCapacityBpd: unit.nominalCapacityBpd,
       effectiveReductionPct,
@@ -890,13 +982,51 @@ async function recalculateAssetAndOilUnitCapacity(
       .returning();
 
     if (updatedUnit) {
-      updatedUnits.push(updatedUnit);
+      updatedOilUnits.push(updatedUnit);
     }
+  }
+
+  const linkedPowerUnits = await tx
+    .select()
+    .from(powerUnits)
+    .where(
+      and(
+        eq(powerUnits.workspaceId, workspaceId),
+        eq(powerUnits.primaryAssetId, asset.id)
+      )
+    )
+    .for("update");
+
+  for (const pUnit of linkedPowerUnits) {
+    const pCap = calculateAvailableCapacityBpd({
+      nominalCapacityBpd: pUnit.installedCapacityMw,
+      effectiveReductionPct,
+    });
+    const newAvailMw = pCap.availableCapacityBpd;
+    const availScaled = parseScaledDecimal(newAvailMw, 4);
+    const currOutScaled = parseScaledDecimal(pUnit.currentOutputMw, 4);
+    const clampedOut =
+      currOutScaled > availScaled ? newAvailMw : pUnit.currentOutputMw;
+
+    await tx
+      .update(powerUnits)
+      .set({
+        availableCapacityMw: newAvailMw,
+        currentOutputMw: clampedOut,
+        version: sql`${powerUnits.version} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(powerUnits.workspaceId, workspaceId),
+          eq(powerUnits.id, pUnit.id)
+        )
+      );
   }
 
   return {
     asset: updatedAsset ?? asset,
-    oilUnits: updatedUnits,
+    oilUnits: updatedOilUnits,
     effectiveReductionPct,
   };
 }
@@ -953,13 +1083,16 @@ export async function executeCorrectiveWorkOrder(params: {
     .where(and(eq(workOrders.workspaceId, wsId), eq(workOrders.id, wo.id)))
     .returning();
 
+  const availabilityKind =
+    wo.orderType === "PREVENTIVE" ? ("PLANNED" as const) : ("UNPLANNED" as const);
+
   const [availabilityEvent] = await tx
     .insert(assetAvailabilityEvents)
     .values({
       workspaceId: wsId,
       assetId: wo.assetId,
       workOrderId: wo.id,
-      availabilityKind: "UNPLANNED",
+      availabilityKind,
       capacityReductionPct: wo.capacityImpactPct,
       startsAt: ctx.workspace.simulatedNow,
       endsAt: null,

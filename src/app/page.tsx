@@ -8,16 +8,17 @@ export default function HomePage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-3xl space-y-2">
             <p className="font-mono text-xs font-semibold uppercase tracking-wider text-brand-primary">
-              Stage 6 — Vertical Slice 1 (Causal Operational &amp; QA Core)
+              Stage 8 — Vertical Slices 1 &amp; 2 (Operational &amp; Energy Domains)
             </p>
             <h1 className="text-2xl font-semibold tracking-tight text-ink-primary">
               Enterprise Energy Simulation &amp; QA System Under Test
             </h1>
             <p className="text-sm leading-relaxed text-ink-secondary">
-              Integrated simulation connecting per-visitor isolated workspaces,
-              DB-backed RBAC &amp; Separation of Duties, SCADA 4-state alarms,
-              corrective work orders, causal oil capacity propagation, protected
-              resets, and dual append-only audit trails.
+              Integrated simulation connecting isolated workspaces, DB-backed
+              RBAC &amp; Separation of Duties, SCADA 4-state alarms, corrective
+              &amp; preventive maintenance, Oil VCF (15 °C / 60 °F), Gas (Sm³ /
+              MMBtu), Power Generation, Simulated Clock, and QA Lab fault
+              controls.
             </p>
           </div>
         </div>

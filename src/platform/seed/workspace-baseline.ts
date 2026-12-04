@@ -8,8 +8,17 @@ import {
   assets,
   departments,
   facilities,
+  gasMovements,
+  gasStreams,
   idempotencyRecords,
+  inspections,
+  oilMovements,
   oilProductionUnits,
+  oilTanks,
+  powerCapacityReservations,
+  powerGenerationRecords,
+  powerUnits,
+  preventivePlans,
   qaFaultConfigs,
   rolePermissions,
   roles,
@@ -39,8 +48,13 @@ export const BASELINE_CODES = {
   DEFAULT_ACTOR_EMPLOYEE_CODE: "ACT-OPS-01",
   FACILITY_CODE: "FAC-NORTE-01",
   ASSET_CODE: "AST-COMP-01",
+  POWER_ASSET_CODE: "AST-TURB-01",
   TELEMETRY_TAG: "TAG-COMP01-VIB",
   OIL_UNIT_CODE: "OPU-NORTE-01",
+  OIL_TANK_CODE: "TNK-NORTE-01",
+  GAS_STREAM_CODE: "GAS-NORTE-01",
+  POWER_UNIT_CODE: "PWR-NORTE-GT1",
+  PREVENTIVE_PLAN_CODE: "PM-COMP01-90D",
 } as const;
 
 export type SeededWorkspaceSummary = {
@@ -48,8 +62,13 @@ export type SeededWorkspaceSummary = {
   defaultActorId: string;
   facilityId: string;
   primaryAssetId: string;
+  powerAssetId: string;
   telemetryPointId: string;
   oilProductionUnitId: string;
+  oilTankId: string;
+  gasStreamId: string;
+  powerUnitId: string;
+  preventivePlanId: string;
   baselineReadingCount: number;
 };
 
@@ -68,6 +87,10 @@ function subtractUtcMonths(anchor: Date, monthsBack: number): Date {
       0
     )
   );
+}
+
+function addUtcDays(anchor: Date, days: number): Date {
+  return new Date(anchor.getTime() + days * 24 * 3_600_000);
 }
 
 async function ensureOrganizationSeed(
@@ -167,6 +190,10 @@ async function ensureOrganizationSeed(
     { workspaceId, roleId: opsRoleId, permissionCode: "alarm:acknowledge" },
     { workspaceId, roleId: opsRoleId, permissionCode: "alarm:clear" },
     { workspaceId, roleId: opsRoleId, permissionCode: "work_order:create" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "oil:write" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "gas:write" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "power:write" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "inspection:write" },
     { workspaceId, roleId: opsRoleId, permissionCode: "actor:switch" },
 
     { workspaceId, roleId: maintRoleId, permissionCode: "workspace:read" },
@@ -175,10 +202,13 @@ async function ensureOrganizationSeed(
     { workspaceId, roleId: maintRoleId, permissionCode: "work_order:execute" },
     { workspaceId, roleId: maintRoleId, permissionCode: "work_order:complete" },
     { workspaceId, roleId: maintRoleId, permissionCode: "availability:manage" },
+    { workspaceId, roleId: maintRoleId, permissionCode: "inspection:write" },
+    { workspaceId, roleId: maintRoleId, permissionCode: "preventive:manage" },
     { workspaceId, roleId: maintRoleId, permissionCode: "actor:switch" },
 
     { workspaceId, roleId: adminRoleId, permissionCode: "workspace:read" },
     { workspaceId, roleId: adminRoleId, permissionCode: "workspace:reset" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "time:advance" },
     { workspaceId, roleId: adminRoleId, permissionCode: "qa_lab:configure" },
     { workspaceId, roleId: adminRoleId, permissionCode: "audit:read" },
     { workspaceId, roleId: adminRoleId, permissionCode: "actor:switch" },
@@ -262,29 +292,48 @@ export async function seedWorkspaceBaseline(
     throw new Error("Failed to seed baseline facility.");
   }
 
-  const [asset] = await tx
+  const insertedAssets = await tx
     .insert(assets)
-    .values({
-      workspaceId,
-      facilityId: facility.id,
-      code: BASELINE_CODES.ASSET_CODE,
-      name: "Main Gas Lift Compressor K-101",
-      assetClass: "ROTATING_EQUIPMENT",
-      criticality: "CRITICAL",
-      operationalStatus: "OPERATIONAL",
-      availabilityPct: "100.0000",
-    })
+    .values([
+      {
+        workspaceId,
+        facilityId: facility.id,
+        code: BASELINE_CODES.ASSET_CODE,
+        name: "Main Gas Lift Compressor K-101",
+        assetClass: "ROTATING_EQUIPMENT",
+        criticality: "CRITICAL",
+        operationalStatus: "OPERATIONAL",
+        availabilityPct: "100.0000",
+      },
+      {
+        workspaceId,
+        facilityId: facility.id,
+        code: BASELINE_CODES.POWER_ASSET_CODE,
+        name: "Combined-Cycle Gas Turbine GT-01",
+        assetClass: "POWER_TURBINE",
+        criticality: "HIGH",
+        operationalStatus: "OPERATIONAL",
+        availabilityPct: "100.0000",
+      },
+    ])
     .returning();
 
-  if (!asset) {
-    throw new Error("Failed to seed baseline critical asset.");
+  const primaryAsset = insertedAssets.find(
+    (a) => a.code === BASELINE_CODES.ASSET_CODE
+  );
+  const powerAsset = insertedAssets.find(
+    (a) => a.code === BASELINE_CODES.POWER_ASSET_CODE
+  );
+
+  if (!primaryAsset || !powerAsset) {
+    throw new Error("Failed to seed baseline assets.");
   }
 
   const [telemetryPoint] = await tx
     .insert(telemetryPoints)
     .values({
       workspaceId,
-      assetId: asset.id,
+      assetId: primaryAsset.id,
       tag: BASELINE_CODES.TELEMETRY_TAG,
       variableName: "Compressor K-101 Bearing Vibration",
       unit: "mm/s",
@@ -318,7 +367,7 @@ export async function seedWorkspaceBaseline(
     .values({
       workspaceId,
       facilityId: facility.id,
-      primaryAssetId: asset.id,
+      primaryAssetId: primaryAsset.id,
       code: BASELINE_CODES.OIL_UNIT_CODE,
       name: "Norte Crude Processing Train A",
       nominalCapacityBpd: "50000.0000",
@@ -331,6 +380,113 @@ export async function seedWorkspaceBaseline(
   if (!oilUnit) {
     throw new Error("Failed to seed baseline oil production unit.");
   }
+
+  const [oilTank] = await tx
+    .insert(oilTanks)
+    .values({
+      workspaceId,
+      facilityId: facility.id,
+      code: BASELINE_CODES.OIL_TANK_CODE,
+      name: "Norte Crude Export Tank T-01",
+      referenceTemp: "15C",
+      capacityBbl: "100000.0000",
+      physicalVolumeBbl: "45000.0000",
+      reservedVolumeBbl: "0.0000",
+      apiGravity: "33.20",
+      densityKgM3: "858.292",
+      apiClassification: "LIGHT",
+    })
+    .returning();
+
+  if (!oilTank) {
+    throw new Error("Failed to seed baseline oil tank.");
+  }
+
+  const [gasStream] = await tx
+    .insert(gasStreams)
+    .values({
+      workspaceId,
+      facilityId: facility.id,
+      code: BASELINE_CODES.GAS_STREAM_CODE,
+      name: "Norte Dry Sales Gas Stream",
+      referenceTempC: "15.00",
+      referencePressureKpa: "101.325",
+      moistureState: "DRY",
+      pcsHhvMjPerSm3: "39.5000",
+      compositionJson: {
+        CH4: 91.5,
+        C2H6: 5.2,
+        CO2: 1.8,
+        N2: 1.5,
+      },
+      physicalVolumeSm3: "500000.0000",
+      reservedVolumeSm3: "0.0000",
+    })
+    .returning();
+
+  if (!gasStream) {
+    throw new Error("Failed to seed baseline gas stream.");
+  }
+
+  const [powerUnit] = await tx
+    .insert(powerUnits)
+    .values({
+      workspaceId,
+      facilityId: facility.id,
+      primaryAssetId: powerAsset.id,
+      code: BASELINE_CODES.POWER_UNIT_CODE,
+      name: "Norte Gas Turbine Generator GT-01",
+      technologyType: "THERMAL_GAS",
+      installedCapacityMw: "120.0000",
+      availableCapacityMw: "120.0000",
+      currentOutputMw: "85.0000",
+    })
+    .returning();
+
+  if (!powerUnit) {
+    throw new Error("Failed to seed baseline power unit.");
+  }
+
+  const dueDate = addUtcDays(simulatedNow, 15);
+  const [preventivePlan] = await tx
+    .insert(preventivePlans)
+    .values({
+      workspaceId,
+      facilityId: facility.id,
+      assetId: primaryAsset.id,
+      code: BASELINE_CODES.PREVENTIVE_PLAN_CODE,
+      title: "K-101 Compressor 90-Day Bearing & Seal Inspection",
+      description:
+        "Scheduled preventive inspection and dry-gas seal clearance check.",
+      intervalDays: 90,
+      nextDueAt: dueDate,
+      lastExecutedAt: subtractUtcMonths(simulatedNow, 3),
+      defaultPriority: "MEDIUM",
+      capacityImpactPct: "20.0000",
+      isActive: true,
+    })
+    .returning();
+
+  if (!preventivePlan) {
+    throw new Error("Failed to seed baseline preventive plan.");
+  }
+
+  await tx.insert(workspaceTemporalEvents).values({
+    workspaceId,
+    eventType: "PREVENTIVE_PLAN_DUE",
+    entityType: "preventive_plan",
+    entityId: preventivePlan.id,
+    payload: {
+      planCode: preventivePlan.code,
+      assetId: primaryAsset.id,
+      facilityId: facility.id,
+      title: preventivePlan.title,
+      priority: preventivePlan.defaultPriority,
+      capacityImpactPct: preventivePlan.capacityImpactPct,
+    },
+    status: "PENDING",
+    simulatedAt: dueDate,
+  });
 
   await tx.insert(qaFaultConfigs).values({
     workspaceId,
@@ -345,9 +501,14 @@ export async function seedWorkspaceBaseline(
     workspaceId,
     defaultActorId,
     facilityId: facility.id,
-    primaryAssetId: asset.id,
+    primaryAssetId: primaryAsset.id,
+    powerAssetId: powerAsset.id,
     telemetryPointId: telemetryPoint.id,
     oilProductionUnitId: oilUnit.id,
+    oilTankId: oilTank.id,
+    gasStreamId: gasStream.id,
+    powerUnitId: powerUnit.id,
+    preventivePlanId: preventivePlan.id,
     baselineReadingCount: baselineReadings.length,
   };
 }
@@ -379,8 +540,33 @@ export async function resetWorkspaceOperationalData(
     .where(eq(workspaces.id, workspaceId));
 
   await tx
+    .delete(oilMovements)
+    .where(eq(oilMovements.workspaceId, workspaceId));
+  await tx.delete(oilTanks).where(eq(oilTanks.workspaceId, workspaceId));
+  await tx
     .delete(oilProductionUnits)
     .where(eq(oilProductionUnits.workspaceId, workspaceId));
+
+  await tx
+    .delete(gasMovements)
+    .where(eq(gasMovements.workspaceId, workspaceId));
+  await tx.delete(gasStreams).where(eq(gasStreams.workspaceId, workspaceId));
+
+  await tx
+    .delete(powerCapacityReservations)
+    .where(eq(powerCapacityReservations.workspaceId, workspaceId));
+  await tx
+    .delete(powerGenerationRecords)
+    .where(eq(powerGenerationRecords.workspaceId, workspaceId));
+  await tx.delete(powerUnits).where(eq(powerUnits.workspaceId, workspaceId));
+
+  await tx
+    .delete(inspections)
+    .where(eq(inspections.workspaceId, workspaceId));
+  await tx
+    .delete(preventivePlans)
+    .where(eq(preventivePlans.workspaceId, workspaceId));
+
   await tx
     .delete(assetAvailabilityEvents)
     .where(eq(assetAvailabilityEvents.workspaceId, workspaceId));

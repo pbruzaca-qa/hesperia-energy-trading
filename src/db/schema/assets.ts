@@ -64,6 +64,13 @@ export const availabilityKindEnum = pgEnum("availability_kind", [
   "UNPLANNED",
 ]);
 
+export const inspectionRatingEnum = pgEnum("inspection_rating", [
+  "GOOD",
+  "FAIR",
+  "POOR",
+  "CRITICAL",
+]);
+
 export const facilities = pgTable(
   "facilities",
   {
@@ -400,6 +407,107 @@ export const assetAvailabilityEvents = pgTable(
     check(
       "chk_avail_cap_pct",
       sql`${table.capacityReductionPct} >= 0 AND ${table.capacityReductionPct} <= 100`
+    ),
+  ]
+);
+
+export const inspections = pgTable(
+  "inspections",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    facilityId: uuid("facility_id").notNull(),
+    assetId: uuid("asset_id").notNull(),
+    inspectorActorId: uuid("inspector_actor_id").notNull(),
+    rating: inspectionRatingEnum("rating").notNull(),
+    findings: text("findings").notNull(),
+    evidenceRef: text("evidence_ref"),
+    simulatedAt: timestamp("simulated_at", { withTimezone: true }).notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("idx_inspections_ws_asset_sim").on(
+      table.workspaceId,
+      table.assetId,
+      table.simulatedAt
+    ),
+    foreignKey({
+      columns: [table.workspaceId, table.facilityId],
+      foreignColumns: [facilities.workspaceId, facilities.id],
+      name: "fk_insp_fac_ws",
+    }),
+    foreignKey({
+      columns: [table.workspaceId, table.assetId],
+      foreignColumns: [assets.workspaceId, assets.id],
+      name: "fk_insp_asset_ws",
+    }),
+    foreignKey({
+      columns: [table.workspaceId, table.inspectorActorId],
+      foreignColumns: [actors.workspaceId, actors.id],
+      name: "fk_insp_actor_ws",
+    }),
+  ]
+);
+
+export const preventivePlans = pgTable(
+  "preventive_plans",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    facilityId: uuid("facility_id").notNull(),
+    assetId: uuid("asset_id").notNull(),
+    code: text("code").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    intervalDays: integer("interval_days").notNull(),
+    nextDueAt: timestamp("next_due_at", { withTimezone: true }).notNull(),
+    lastExecutedAt: timestamp("last_executed_at", { withTimezone: true }),
+    defaultPriority: assetCriticalityEnum("default_priority")
+      .notNull()
+      .default("MEDIUM"),
+    capacityImpactPct: numeric("capacity_impact_pct", {
+      precision: 7,
+      scale: 4,
+    })
+      .notNull()
+      .default("15.0000"),
+    isActive: boolean("is_active").notNull().default(true),
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("uq_prev_plans_ws_id").on(table.workspaceId, table.id),
+    uniqueIndex("uq_prev_plans_ws_code").on(table.workspaceId, table.code),
+    index("idx_prev_plans_ws_due").on(
+      table.workspaceId,
+      table.isActive,
+      table.nextDueAt
+    ),
+    foreignKey({
+      columns: [table.workspaceId, table.facilityId],
+      foreignColumns: [facilities.workspaceId, facilities.id],
+      name: "fk_prev_plans_fac_ws",
+    }),
+    foreignKey({
+      columns: [table.workspaceId, table.assetId],
+      foreignColumns: [assets.workspaceId, assets.id],
+      name: "fk_prev_plans_asset_ws",
+    }),
+    check("chk_prev_plans_interval", sql`${table.intervalDays} > 0`),
+    check(
+      "chk_prev_plans_cap_pct",
+      sql`${table.capacityImpactPct} >= 0 AND ${table.capacityImpactPct} <= 100`
     ),
   ]
 );

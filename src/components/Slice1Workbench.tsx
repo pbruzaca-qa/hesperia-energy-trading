@@ -1,6 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Slice2DomainsPanel,
+  type GasMovementRow,
+  type GasStreamRow,
+  type InspectionRow,
+  type OilMovementRow,
+  type OilTankRow,
+  type PowerGenerationRow,
+  type PowerReservationRow,
+  type PowerUnitRow,
+  type PreventivePlanRow,
+  type TemporalEventRow,
+} from "./Slice2DomainsPanel";
 
 type ActorInfo = {
   id: string;
@@ -163,6 +176,16 @@ type WorkspaceSnapshot = {
   workOrders: WorkOrderRow[];
   availabilityEvents: AvailabilityEventRow[];
   oilUnits: OilUnitRow[];
+  oilTanks: OilTankRow[];
+  oilMovements: OilMovementRow[];
+  gasStreams: GasStreamRow[];
+  gasMovements: GasMovementRow[];
+  powerUnits: PowerUnitRow[];
+  powerGenerationRecords: PowerGenerationRow[];
+  powerReservations: PowerReservationRow[];
+  inspections: InspectionRow[];
+  preventivePlans: PreventivePlanRow[];
+  temporalEvents: TemporalEventRow[];
   qaFaultConfig: QaFaultConfigRow | null;
 };
 
@@ -276,7 +299,6 @@ function toneForWorkOrderStatus(status: WorkOrderRow["status"]) {
       return "ok" as const;
     case "REJECTED":
     case "CANCELLED":
-      return "neutral" as const;
     case "DRAFT":
       return "neutral" as const;
   }
@@ -288,13 +310,12 @@ export function Slice1Workbench() {
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
   const [feedback, setFeedback] = useState<BannerFeedback | null>(null);
 
-  // Session & Reset controls
+  const lastServerActorIdRef = useRef<string | null>(null);
   const [selectedActorId, setSelectedActorId] = useState("");
   const [resetReason, setResetReason] = useState(
     "Restore 12-month baseline state"
   );
 
-  // Telemetry form
   const [telemetryValue, setTelemetryValue] = useState("8.200000");
   const [telemetryUnit, setTelemetryUnit] = useState("mm/s");
   const [telemetryQuality, setTelemetryQuality] = useState<
@@ -307,10 +328,8 @@ export function Slice1Workbench() {
     string | null
   >(null);
 
-  // Alarm transition note
   const [alarmNote, setAlarmNote] = useState("");
 
-  // Work Order form
   const [woTitle, setWoTitle] = useState(
     "Replace K-101 Compressor Outboard Bearing"
   );
@@ -325,7 +344,6 @@ export function Slice1Workbench() {
     "Requires additional vibration diagnostics before scheduling."
   );
 
-  // QA Lab form
   const [qaHttpStatus, setQaHttpStatus] = useState<string>("NONE");
   const [qaRoutePattern, setQaRoutePattern] = useState<string>(
     "/api/v1/telemetry"
@@ -334,7 +352,6 @@ export function Slice1Workbench() {
   const [qaDisableIdempotency, setQaDisableIdempotency] = useState(false);
   const [qaStaleBalance, setQaStaleBalance] = useState(false);
 
-  // Audit logs
   const [auditEntries, setAuditEntries] = useState<AuditLogRow[]>([]);
   const [auditStatusMessage, setAuditStatusMessage] = useState<string | null>(
     null
@@ -342,7 +359,10 @@ export function Slice1Workbench() {
   const [auditCurrentEpochOnly, setAuditCurrentEpochOnly] = useState(false);
 
   const syncFormStateFromSnapshot = useCallback((data: WorkspaceSnapshot) => {
-    setSelectedActorId(data.activeSession.activeActorId);
+    if (lastServerActorIdRef.current !== data.activeSession.activeActorId) {
+      lastServerActorIdRef.current = data.activeSession.activeActorId;
+      setSelectedActorId(data.activeSession.activeActorId);
+    }
     if (data.telemetryPoints[0]) {
       setTelemetryUnit(data.telemetryPoints[0].unit);
     }
@@ -359,41 +379,39 @@ export function Slice1Workbench() {
     }
   }, []);
 
-  const refreshAuditLogs = useCallback(
-    async (epochFilter?: number) => {
-      try {
-        const query =
-          epochFilter !== undefined
-            ? `?resetEpoch=${epochFilter}&limit=30`
-            : "?limit=30";
-        const res = await fetch(`/api/v1/audit-logs${query}`, {
-          cache: "no-store",
-        });
-        const payload = (await res.json()) as ApiEnvelope<{
-          entries: AuditLogRow[];
-        }>;
-        if (res.ok && payload.data) {
-          setAuditEntries(payload.data.entries);
-          setAuditStatusMessage(null);
-        } else {
-          setAuditEntries([]);
-          setAuditStatusMessage(
-            payload.error
-              ? `HTTP ${res.status} (${payload.error.code}): ${payload.error.message}`
-              : `HTTP ${res.status}: Unable to load audit logs.`
-          );
-        }
-      } catch {
-        setAuditStatusMessage("Network error while querying /api/v1/audit-logs.");
+  const refreshAuditLogs = useCallback(async (epochFilter?: number) => {
+    try {
+      const query =
+        epochFilter !== undefined
+          ? `?resetEpoch=${epochFilter}&limit=30`
+          : "?limit=30";
+      const res = await fetch(`/api/v1/audit-logs${query}`, {
+        cache: "no-store",
+      });
+      const payload = (await res.json()) as ApiEnvelope<{
+        entries: AuditLogRow[];
+      }>;
+      if (res.ok && payload.data) {
+        setAuditEntries(payload.data.entries);
+        setAuditStatusMessage(null);
+      } else {
+        setAuditEntries([]);
+        setAuditStatusMessage(
+          payload.error
+            ? `HTTP ${res.status} (${payload.error.code}): ${payload.error.message}`
+            : `HTTP ${res.status}: Unable to load audit logs.`
+        );
       }
-    },
-    []
-  );
+    } catch {
+      setAuditStatusMessage("Network error while querying /api/v1/audit-logs.");
+    }
+  }, []);
 
   const refreshWorkspace = useCallback(async () => {
     try {
       const res = await fetch("/api/v1/workspace", { cache: "no-store" });
       if (res.status === 401) {
+        lastServerActorIdRef.current = null;
         setSnapshot(null);
         return;
       }
@@ -457,6 +475,8 @@ export function Slice1Workbench() {
         res.headers.get("X-Hesperia-QA-Injected") === "true" ||
         Boolean(payload.meta?.qaInjectedFault);
 
+      await refreshWorkspace();
+
       if (!res.ok || payload.error) {
         setFeedback({
           kind: "error",
@@ -467,7 +487,6 @@ export function Slice1Workbench() {
           correlationId,
           qaInjectedFault,
         });
-        await refreshWorkspace();
         return false;
       }
 
@@ -481,7 +500,6 @@ export function Slice1Workbench() {
         qaInjectedFault,
       });
 
-      await refreshWorkspace();
       return true;
     } catch {
       setFeedback({
@@ -503,6 +521,7 @@ export function Slice1Workbench() {
   const primaryFacility = snapshot?.facilities[0] ?? null;
   const primaryPoint = snapshot?.telemetryPoints[0] ?? null;
   const primaryOilUnit = snapshot?.oilUnits[0] ?? null;
+
   const openAlarm = useMemo(
     () => snapshot?.alarms.find((a) => a.state !== "NORMAL") ?? null,
     [snapshot]
@@ -703,7 +722,7 @@ export function Slice1Workbench() {
       <section className="rounded-lg border border-border bg-surface p-6">
         <div className="max-w-2xl space-y-3">
           <p className="font-mono text-xs font-semibold uppercase tracking-wider text-brand-primary">
-            Vertical Slice 1 — Operational Workbench
+            Vertical Slices 1 &amp; 2 — Operational Workbench
           </p>
           <h2 className="text-xl font-semibold text-ink-primary">
             Initialize Isolated Visitor Workspace
@@ -711,10 +730,8 @@ export function Slice1Workbench() {
           <p className="text-sm leading-relaxed text-ink-secondary">
             Each visitor receives an isolated PostgreSQL workspace seeded with
             a deterministic 12-month telemetry baseline, role-based fictional
-            personnel, critical asset{" "}
-            <code className="font-mono text-ink-primary">AST-COMP-01</code>,
-            and linked oil production unit{" "}
-            <code className="font-mono text-ink-primary">OPU-NORTE-01</code>.
+            personnel, critical assets, oil storage &amp; thermal VCF, natural
+            gas, power generation, and preventive maintenance schedules.
           </p>
           <div className="pt-2">
             <button
@@ -744,7 +761,6 @@ export function Slice1Workbench() {
 
   return (
     <div className="space-y-6">
-      {/* Live Execution Telemetry / API Feedback Banner */}
       {feedback ? (
         <div
           role={feedback.kind === "error" ? "alert" : "status"}
@@ -778,7 +794,6 @@ export function Slice1Workbench() {
         </div>
       ) : null}
 
-      {/* Workspace, Persona & Protected Reset Bar */}
       <section className="rounded-lg border border-border bg-surface p-5">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
           <div className="space-y-1">
@@ -786,7 +801,10 @@ export function Slice1Workbench() {
               Isolated Workspace Context
             </p>
             <div className="flex flex-wrap items-center gap-3 text-sm">
-              <span className="font-mono text-ink-primary" data-testid="workspace-id-label">
+              <span
+                className="font-mono text-ink-primary"
+                data-testid="workspace-id-label"
+              >
                 WS: {snapshot.workspace.id.slice(0, 8)}…
               </span>
               <span
@@ -879,9 +897,7 @@ export function Slice1Workbench() {
         </div>
       </section>
 
-      {/* Causal Chain Overview: Critical Asset -> SCADA Alarm -> Oil Unit */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        {/* Card 1: Critical Asset */}
         <div className="rounded-lg border border-border bg-surface p-5">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -924,7 +940,6 @@ export function Slice1Workbench() {
           </dl>
         </div>
 
-        {/* Card 2: SCADA Alarm Lifecycle */}
         <div className="rounded-lg border border-border bg-surface p-5">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -1003,7 +1018,6 @@ export function Slice1Workbench() {
           )}
         </div>
 
-        {/* Card 3: Linked Oil Production Unit */}
         <div className="rounded-lg border border-border bg-surface p-5">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -1070,7 +1084,6 @@ export function Slice1Workbench() {
         </div>
       </section>
 
-      {/* Telemetry Recording & 12-Month Baseline Table */}
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <form
           onSubmit={handleRecordTelemetry}
@@ -1086,7 +1099,6 @@ export function Slice1Workbench() {
               </span>
             ) : null}
           </div>
-
           <p className="mt-1 text-xs text-ink-muted">
             Normal band: {primaryPoint?.minNormal} – {primaryPoint?.maxNormal}{" "}
             {primaryPoint?.unit} · Critical &ge;{" "}
@@ -1254,12 +1266,11 @@ export function Slice1Workbench() {
         </div>
       </section>
 
-      {/* Corrective Work Orders & Availability Events */}
       <section className="rounded-lg border border-border bg-surface p-5 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
-              Corrective Work Orders &amp; Causal Capacity Impact
+              Maintenance Work Orders &amp; Causal Capacity Impact
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted">
               Server enforces Separation of Duties (requester &ne; approver)
@@ -1394,7 +1405,7 @@ export function Slice1Workbench() {
                     colSpan={6}
                     className="px-3 py-4 text-center text-ink-muted"
                   >
-                    No corrective work orders created in this epoch yet.
+                    No work orders created in this epoch yet.
                   </td>
                 </tr>
               ) : (
@@ -1402,7 +1413,7 @@ export function Slice1Workbench() {
                   <tr key={wo.id} data-testid={`wo-row-${wo.orderNumber}`}>
                     <td className="px-3 py-2">
                       <div className="font-mono font-semibold text-ink-primary">
-                        {wo.orderNumber} (v{wo.version})
+                        {wo.orderNumber} (v{wo.version}) · {wo.orderType}
                       </div>
                       <div className="text-ink-secondary">{wo.title}</div>
                     </td>
@@ -1461,7 +1472,6 @@ export function Slice1Workbench() {
                             </button>
                           </>
                         ) : null}
-
                         {wo.status === "APPROVED" ? (
                           <button
                             type="button"
@@ -1473,7 +1483,6 @@ export function Slice1Workbench() {
                             Execute
                           </button>
                         ) : null}
-
                         {wo.status === "IN_EXECUTION" ? (
                           <button
                             type="button"
@@ -1516,9 +1525,25 @@ export function Slice1Workbench() {
         ) : null}
       </section>
 
-      {/* QA Lab & Audit Trail */}
+      <Slice2DomainsPanel
+        workspace={snapshot.workspace}
+        facilities={snapshot.facilities}
+        assets={snapshot.assets}
+        oilTanks={snapshot.oilTanks}
+        oilMovements={snapshot.oilMovements}
+        gasStreams={snapshot.gasStreams}
+        gasMovements={snapshot.gasMovements}
+        powerUnits={snapshot.powerUnits}
+        powerGenerationRecords={snapshot.powerGenerationRecords}
+        powerReservations={snapshot.powerReservations}
+        inspections={snapshot.inspections}
+        preventivePlans={snapshot.preventivePlans}
+        temporalEvents={snapshot.temporalEvents}
+        busyAction={busyAction}
+        onExecuteCommand={callApi}
+      />
+
       <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* QA Lab Controls */}
         <div className="rounded-lg border border-border bg-surface p-5 lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
@@ -1626,7 +1651,6 @@ export function Slice1Workbench() {
           </div>
         </div>
 
-        {/* Append-Only Dual Audit Trail */}
         <div className="rounded-lg border border-border bg-surface p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
