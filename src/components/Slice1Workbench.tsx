@@ -14,6 +14,14 @@ import {
   type PreventivePlanRow,
   type TemporalEventRow,
 } from "./Slice2DomainsPanel";
+import {
+  Slice3TradingPanel,
+  type ContractRow,
+  type CounterpartyRow,
+  type MarketIndexRow,
+  type ScheduleRow,
+  type TradeRow,
+} from "./Slice3TradingPanel";
 
 type ActorInfo = {
   id: string;
@@ -186,6 +194,11 @@ type WorkspaceSnapshot = {
   inspections: InspectionRow[];
   preventivePlans: PreventivePlanRow[];
   temporalEvents: TemporalEventRow[];
+  counterparties: CounterpartyRow[];
+  marketIndices: MarketIndexRow[];
+  contracts: ContractRow[];
+  trades: TradeRow[];
+  schedules: ScheduleRow[];
   qaFaultConfig: QaFaultConfigRow | null;
 };
 
@@ -722,7 +735,7 @@ export function Slice1Workbench() {
       <section className="rounded-lg border border-border bg-surface p-6">
         <div className="max-w-2xl space-y-3">
           <p className="font-mono text-xs font-semibold uppercase tracking-wider text-brand-primary">
-            Vertical Slices 1 &amp; 2 — Operational Workbench
+            Vertical Slices 1, 2 &amp; 3 — Operational Workbench
           </p>
           <h2 className="text-xl font-semibold text-ink-primary">
             Initialize Isolated Visitor Workspace
@@ -731,7 +744,8 @@ export function Slice1Workbench() {
             Each visitor receives an isolated PostgreSQL workspace seeded with
             a deterministic 12-month telemetry baseline, role-based fictional
             personnel, critical assets, oil storage &amp; thermal VCF, natural
-            gas, power generation, and preventive maintenance schedules.
+            gas, power generation, preventive schedules, and commercial trading
+            contracts.
           </p>
           <div className="pt-2">
             <button
@@ -1539,6 +1553,20 @@ export function Slice1Workbench() {
         inspections={snapshot.inspections}
         preventivePlans={snapshot.preventivePlans}
         temporalEvents={snapshot.temporalEvents}
+        busyAction={busyAction}
+        onExecuteCommand={callApi}
+      />
+
+      <Slice3TradingPanel
+        workspace={snapshot.workspace}
+        counterparties={snapshot.counterparties}
+        marketIndices={snapshot.marketIndices}
+        contracts={snapshot.contracts}
+        trades={snapshot.trades}
+        schedules={snapshot.schedules}
+        oilTanks={snapshot.oilTanks}
+        gasStreams={snapshot.gasStreams}
+        powerUnits={snapshot.powerUnits}
         busyAction={busyAction}
         onExecuteCommand={callApi}
       />

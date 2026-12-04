@@ -6,12 +6,15 @@ import {
   alarms,
   assetAvailabilityEvents,
   assets,
+  contracts,
+  counterparties,
   departments,
   facilities,
   gasMovements,
   gasStreams,
   idempotencyRecords,
   inspections,
+  marketIndices,
   oilMovements,
   oilProductionUnits,
   oilTanks,
@@ -22,8 +25,10 @@ import {
   qaFaultConfigs,
   rolePermissions,
   roles,
+  schedules,
   telemetryPoints,
   telemetryReadings,
+  trades,
   workOrders,
   workspaces,
   workspaceTemporalEvents,
@@ -194,6 +199,8 @@ async function ensureOrganizationSeed(
     { workspaceId, roleId: opsRoleId, permissionCode: "gas:write" },
     { workspaceId, roleId: opsRoleId, permissionCode: "power:write" },
     { workspaceId, roleId: opsRoleId, permissionCode: "inspection:write" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "trade:create" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "schedule:write" },
     { workspaceId, roleId: opsRoleId, permissionCode: "actor:switch" },
 
     { workspaceId, roleId: maintRoleId, permissionCode: "workspace:read" },
@@ -209,6 +216,10 @@ async function ensureOrganizationSeed(
     { workspaceId, roleId: adminRoleId, permissionCode: "workspace:read" },
     { workspaceId, roleId: adminRoleId, permissionCode: "workspace:reset" },
     { workspaceId, roleId: adminRoleId, permissionCode: "time:advance" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "trade:approve" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "trade:reject" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "trade:deliver" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "market:write" },
     { workspaceId, roleId: adminRoleId, permissionCode: "qa_lab:configure" },
     { workspaceId, roleId: adminRoleId, permissionCode: "audit:read" },
     { workspaceId, roleId: adminRoleId, permissionCode: "actor:switch" },
@@ -488,6 +499,149 @@ export async function seedWorkspaceBaseline(
     simulatedAt: dueDate,
   });
 
+  // Slice 3 Trading & Market baseline
+  const insertedCounterparties = await tx
+    .insert(counterparties)
+    .values([
+      {
+        workspaceId,
+        code: "CP-IBERIA-01",
+        name: "Iberia Downstream Refining S.A.",
+        creditLimitMinor: 50_000_000,
+        creditExposureMinor: 0,
+      },
+      {
+        workspaceId,
+        code: "CP-NORDIC-01",
+        name: "Nordic Grid & Utilities GmbH",
+        creditLimitMinor: 25_000_000,
+        creditExposureMinor: 0,
+      },
+    ])
+    .returning();
+
+  const cpIberia = insertedCounterparties.find(
+    (c) => c.code === "CP-IBERIA-01"
+  );
+  const cpNordic = insertedCounterparties.find(
+    (c) => c.code === "CP-NORDIC-01"
+  );
+  if (!cpIberia || !cpNordic) {
+    throw new Error("Failed to seed baseline counterparties.");
+  }
+
+  const insertedIndices = await tx
+    .insert(marketIndices)
+    .values([
+      {
+        workspaceId,
+        code: "BRENT",
+        name: "Simulated Brent Dated Crude",
+        commodity: "OIL",
+        unit: "bbl",
+        currency: "USD",
+        latestPriceMinor: 7500,
+        quotedAt: simulatedNow,
+      },
+      {
+        workspaceId,
+        code: "HENRY_HUB",
+        name: "Simulated Henry Hub Natural Gas",
+        commodity: "GAS",
+        unit: "MMBtu",
+        currency: "USD",
+        latestPriceMinor: 340,
+        quotedAt: simulatedNow,
+      },
+      {
+        workspaceId,
+        code: "TTF",
+        name: "Simulated Title Transfer Facility Gas",
+        commodity: "GAS",
+        unit: "MMBtu",
+        currency: "USD",
+        latestPriceMinor: 1120,
+        quotedAt: simulatedNow,
+      },
+      {
+        workspaceId,
+        code: "PWR_REGION",
+        name: "Simulated Regional Wholesale Power",
+        commodity: "POWER",
+        unit: "MWh",
+        currency: "USD",
+        latestPriceMinor: 6500,
+        quotedAt: simulatedNow,
+      },
+    ])
+    .returning();
+
+  const idxHenry = insertedIndices.find((i) => i.code === "HENRY_HUB");
+  const idxPower = insertedIndices.find((i) => i.code === "PWR_REGION");
+  if (!idxHenry || !idxPower) {
+    throw new Error("Failed to seed baseline market indices.");
+  }
+
+  const validFrom = subtractUtcMonths(simulatedNow, 1);
+  const validTo = addUtcDays(simulatedNow, 180);
+
+  await tx.insert(contracts).values([
+    {
+      workspaceId,
+      counterpartyId: cpIberia.id,
+      contractNumber: "CTR-OIL-SELL-01",
+      commodity: "OIL",
+      side: "SELL",
+      pricingModel: "FIXED",
+      fixedPriceMinor: 7650,
+      marketIndexId: null,
+      spreadMinor: 0,
+      currency: "USD",
+      contractedQuantity: "25000.0000",
+      quantityUnit: "bbl",
+      referenceCondition: "15C",
+      status: "ACTIVE",
+      validFrom,
+      validTo,
+    },
+    {
+      workspaceId,
+      counterpartyId: cpNordic.id,
+      contractNumber: "CTR-GAS-SELL-01",
+      commodity: "GAS",
+      side: "SELL",
+      pricingModel: "FLOATING",
+      fixedPriceMinor: null,
+      marketIndexId: idxHenry.id,
+      spreadMinor: 50,
+      currency: "USD",
+      contractedQuantity: "200000.0000",
+      quantityUnit: "Sm3",
+      referenceCondition: "15C_101.325kPa_DRY",
+      status: "ACTIVE",
+      validFrom,
+      validTo,
+    },
+    {
+      workspaceId,
+      counterpartyId: cpNordic.id,
+      contractNumber: "CTR-PWR-SELL-01",
+      commodity: "POWER",
+      side: "SELL",
+      pricingModel: "HYBRID",
+      fixedPriceMinor: 7000,
+      marketIndexId: idxPower.id,
+      spreadMinor: 250,
+      currency: "USD",
+      contractedQuantity: "5000.0000",
+      quantityUnit: "MWh",
+      referenceCondition: "MWH",
+      status: "ACTIVE",
+      validFrom,
+      validTo,
+    },
+  ]);
+
   await tx.insert(qaFaultConfigs).values({
     workspaceId,
     injectHttpStatus: null,
@@ -538,6 +692,16 @@ export async function resetWorkspaceOperationalData(
       updatedAt: new Date(),
     })
     .where(eq(workspaces.id, workspaceId));
+
+  await tx.delete(schedules).where(eq(schedules.workspaceId, workspaceId));
+  await tx.delete(trades).where(eq(trades.workspaceId, workspaceId));
+  await tx.delete(contracts).where(eq(contracts.workspaceId, workspaceId));
+  await tx
+    .delete(marketIndices)
+    .where(eq(marketIndices.workspaceId, workspaceId));
+  await tx
+    .delete(counterparties)
+    .where(eq(counterparties.workspaceId, workspaceId));
 
   await tx
     .delete(oilMovements)

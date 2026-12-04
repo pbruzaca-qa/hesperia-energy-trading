@@ -7,11 +7,14 @@ import {
   alarms,
   assetAvailabilityEvents,
   assets,
+  contracts,
+  counterparties,
   departments,
   facilities,
   gasMovements,
   gasStreams,
   inspections,
+  marketIndices,
   oilMovements,
   oilProductionUnits,
   oilTanks,
@@ -22,8 +25,10 @@ import {
   qaFaultConfigs,
   rolePermissions,
   roles,
+  schedules,
   telemetryPoints,
   telemetryReadings,
+  trades,
   workOrders,
   workspaceTemporalEvents,
 } from "@/db/schema";
@@ -83,6 +88,11 @@ export async function readWorkspaceSnapshot(
     inspectionRows,
     preventivePlanRows,
     temporalEventRows,
+    counterpartyRows,
+    marketIndexRows,
+    contractRows,
+    tradeRows,
+    scheduleRows,
     qaFaultRows,
   ] = await Promise.all([
     db.select().from(departments).where(eq(departments.workspaceId, wsId)),
@@ -197,6 +207,33 @@ export async function readWorkspaceSnapshot(
       .limit(25),
     db
       .select()
+      .from(counterparties)
+      .where(eq(counterparties.workspaceId, wsId))
+      .orderBy(asc(counterparties.code)),
+    db
+      .select()
+      .from(marketIndices)
+      .where(eq(marketIndices.workspaceId, wsId))
+      .orderBy(asc(marketIndices.code)),
+    db
+      .select()
+      .from(contracts)
+      .where(eq(contracts.workspaceId, wsId))
+      .orderBy(asc(contracts.contractNumber)),
+    db
+      .select()
+      .from(trades)
+      .where(eq(trades.workspaceId, wsId))
+      .orderBy(desc(trades.createdAt))
+      .limit(30),
+    db
+      .select()
+      .from(schedules)
+      .where(eq(schedules.workspaceId, wsId))
+      .orderBy(desc(schedules.createdAt))
+      .limit(30),
+    db
+      .select()
       .from(qaFaultConfigs)
       .where(eq(qaFaultConfigs.workspaceId, wsId))
       .limit(1),
@@ -265,6 +302,11 @@ export async function readWorkspaceSnapshot(
     inspections: inspectionRows,
     preventivePlans: preventivePlanRows,
     temporalEvents: temporalEventRows,
+    counterparties: counterpartyRows,
+    marketIndices: marketIndexRows,
+    contracts: contractRows,
+    trades: tradeRows,
+    schedules: scheduleRows,
     qaFaultConfig: qaFaultRows[0] ?? null,
   };
 }
@@ -357,7 +399,6 @@ export async function recordTelemetryAndEvaluateAlarm(params: {
     throw new Error("Failed to insert telemetry reading.");
   }
 
-  // Spec 06: ABSENT, INVALID, or DEGRADED readings must not be promoted as valid limit triggers.
   if (input.quality !== "NORMAL" && input.quality !== "ABNORMAL") {
     return {
       reading,
@@ -500,7 +541,6 @@ export async function recordTelemetryAndEvaluateAlarm(params: {
     };
   }
 
-  // Reading is back inside normal range
   if (
     openAlarm &&
     (openAlarm.state === "ACTIVE_UNACK" || openAlarm.state === "ACTIVE_ACK")
@@ -841,7 +881,6 @@ export async function reviewCorrectiveWorkOrder(params: {
     });
   }
 
-  // Mandatory Separation of Duties (SoD)
   if (wo.requesterActorId === ctx.actor.id) {
     throw new HesperiaAppError({
       status: 403,
