@@ -22,6 +22,18 @@ import {
   type ScheduleRow,
   type TradeRow,
 } from "./Slice3TradingPanel";
+import {
+  Slice4FinancePanel,
+  type BudgetRow,
+  type ChartAccountRow,
+  type CostCenterRow,
+  type FxRateRow,
+  type InvoiceRow,
+  type JournalEntryRow,
+  type JournalLineRow,
+  type PaymentRow,
+  type SettlementRow,
+} from "./Slice4FinancePanel";
 
 type ActorInfo = {
   id: string;
@@ -199,6 +211,15 @@ type WorkspaceSnapshot = {
   contracts: ContractRow[];
   trades: TradeRow[];
   schedules: ScheduleRow[];
+  fxRates: FxRateRow[];
+  chartOfAccounts: ChartAccountRow[];
+  costCenters: CostCenterRow[];
+  budgets: BudgetRow[];
+  settlements: SettlementRow[];
+  invoices: InvoiceRow[];
+  payments: PaymentRow[];
+  journalEntries: JournalEntryRow[];
+  journalLines: JournalLineRow[];
   qaFaultConfig: QaFaultConfigRow | null;
 };
 
@@ -735,7 +756,7 @@ export function Slice1Workbench() {
       <section className="rounded-lg border border-border bg-surface p-6">
         <div className="max-w-2xl space-y-3">
           <p className="font-mono text-xs font-semibold uppercase tracking-wider text-brand-primary">
-            Vertical Slices 1, 2 &amp; 3 — Operational Workbench
+            Vertical Slices 1–4 — Operational &amp; Finance Workbench
           </p>
           <h2 className="text-xl font-semibold text-ink-primary">
             Initialize Isolated Visitor Workspace
@@ -744,8 +765,8 @@ export function Slice1Workbench() {
             Each visitor receives an isolated PostgreSQL workspace seeded with
             a deterministic 12-month telemetry baseline, role-based fictional
             personnel, critical assets, oil storage &amp; thermal VCF, natural
-            gas, power generation, preventive schedules, and commercial trading
-            contracts.
+            gas, power generation, preventive schedules, commercial trading
+            contracts, and double-entry finance ledgers.
           </p>
           <div className="pt-2">
             <button
@@ -1567,6 +1588,22 @@ export function Slice1Workbench() {
         oilTanks={snapshot.oilTanks}
         gasStreams={snapshot.gasStreams}
         powerUnits={snapshot.powerUnits}
+        busyAction={busyAction}
+        onExecuteCommand={callApi}
+      />
+
+      <Slice4FinancePanel
+        workspace={snapshot.workspace}
+        schedules={snapshot.schedules}
+        fxRates={snapshot.fxRates}
+        chartOfAccounts={snapshot.chartOfAccounts}
+        costCenters={snapshot.costCenters}
+        budgets={snapshot.budgets}
+        settlements={snapshot.settlements}
+        invoices={snapshot.invoices}
+        payments={snapshot.payments}
+        journalEntries={snapshot.journalEntries}
+        journalLines={snapshot.journalLines}
         busyAction={busyAction}
         onExecuteCommand={callApi}
       />

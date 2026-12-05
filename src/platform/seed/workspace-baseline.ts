@@ -6,18 +6,26 @@ import {
   alarms,
   assetAvailabilityEvents,
   assets,
+  budgets,
+  chartOfAccounts,
   contracts,
+  costCenters,
   counterparties,
   departments,
   facilities,
+  fxRates,
   gasMovements,
   gasStreams,
   idempotencyRecords,
   inspections,
+  invoices,
+  journalEntries,
+  journalLines,
   marketIndices,
   oilMovements,
   oilProductionUnits,
   oilTanks,
+  payments,
   powerCapacityReservations,
   powerGenerationRecords,
   powerUnits,
@@ -26,6 +34,7 @@ import {
   rolePermissions,
   roles,
   schedules,
+  settlements,
   telemetryPoints,
   telemetryReadings,
   trades,
@@ -101,7 +110,11 @@ function addUtcDays(anchor: Date, days: number): Date {
 async function ensureOrganizationSeed(
   tx: HesperiaTransaction,
   workspaceId: string
-): Promise<{ defaultActorId: string }> {
+): Promise<{
+  defaultActorId: string;
+  opsDeptId: string;
+  maintDeptId: string;
+}> {
   const existingActors = await tx
     .select()
     .from(actors)
@@ -112,7 +125,20 @@ async function ensureOrganizationSeed(
   );
 
   if (existingDefault) {
-    return { defaultActorId: existingDefault.id };
+    const existingDepts = await tx
+      .select()
+      .from(departments)
+      .where(eq(departments.workspaceId, workspaceId));
+    const opsDept = existingDepts.find((d) => d.code === "OPS");
+    const maintDept = existingDepts.find((d) => d.code === "MAINT");
+    if (!opsDept || !maintDept) {
+      throw new Error("Existing baseline departments missing.");
+    }
+    return {
+      defaultActorId: existingDefault.id,
+      opsDeptId: opsDept.id,
+      maintDeptId: maintDept.id,
+    };
   }
 
   const insertedDepartments = await tx
@@ -201,6 +227,8 @@ async function ensureOrganizationSeed(
     { workspaceId, roleId: opsRoleId, permissionCode: "inspection:write" },
     { workspaceId, roleId: opsRoleId, permissionCode: "trade:create" },
     { workspaceId, roleId: opsRoleId, permissionCode: "schedule:write" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "finance:settle" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "invoice:create" },
     { workspaceId, roleId: opsRoleId, permissionCode: "actor:switch" },
 
     { workspaceId, roleId: maintRoleId, permissionCode: "workspace:read" },
@@ -220,12 +248,18 @@ async function ensureOrganizationSeed(
     { workspaceId, roleId: adminRoleId, permissionCode: "trade:reject" },
     { workspaceId, roleId: adminRoleId, permissionCode: "trade:deliver" },
     { workspaceId, roleId: adminRoleId, permissionCode: "market:write" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "invoice:approve" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "payment:post" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "ledger:read" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "fx:write" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "budget:manage" },
     { workspaceId, roleId: adminRoleId, permissionCode: "qa_lab:configure" },
     { workspaceId, roleId: adminRoleId, permissionCode: "audit:read" },
     { workspaceId, roleId: adminRoleId, permissionCode: "actor:switch" },
 
     { workspaceId, roleId: auditorRoleId, permissionCode: "workspace:read" },
     { workspaceId, roleId: auditorRoleId, permissionCode: "audit:read" },
+    { workspaceId, roleId: auditorRoleId, permissionCode: "ledger:read" },
     { workspaceId, roleId: auditorRoleId, permissionCode: "actor:switch" },
   ]);
 
@@ -274,7 +308,11 @@ async function ensureOrganizationSeed(
     throw new Error("Failed to seed default actor.");
   }
 
-  return { defaultActorId: defaultActor.id };
+  return {
+    defaultActorId: defaultActor.id,
+    opsDeptId,
+    maintDeptId,
+  };
 }
 
 export async function seedWorkspaceBaseline(
@@ -286,7 +324,8 @@ export async function seedWorkspaceBaseline(
 ): Promise<SeededWorkspaceSummary> {
   const { workspaceId, simulatedNow } = params;
 
-  const { defaultActorId } = await ensureOrganizationSeed(tx, workspaceId);
+  const { defaultActorId, opsDeptId, maintDeptId } =
+    await ensureOrganizationSeed(tx, workspaceId);
 
   const [facility] = await tx
     .insert(facilities)
@@ -642,6 +681,135 @@ export async function seedWorkspaceBaseline(
     },
   ]);
 
+  // Slice 4 Finance baseline: FX, Chart of Accounts, Cost Centers & Budgets
+  await tx.insert(fxRates).values([
+    {
+      workspaceId,
+      baseCurrency: "EUR",
+      quoteCurrency: "USD",
+      rate: "1.08450000",
+      effectiveAt: simulatedNow,
+      sourceRef: "HESPERIA-FX-BASELINE",
+    },
+    {
+      workspaceId,
+      baseCurrency: "GBP",
+      quoteCurrency: "USD",
+      rate: "1.26500000",
+      effectiveAt: simulatedNow,
+      sourceRef: "HESPERIA-FX-BASELINE",
+    },
+    {
+      workspaceId,
+      baseCurrency: "BRL",
+      quoteCurrency: "USD",
+      rate: "0.18500000",
+      effectiveAt: simulatedNow,
+      sourceRef: "HESPERIA-FX-BASELINE",
+    },
+    {
+      workspaceId,
+      baseCurrency: "JPY",
+      quoteCurrency: "USD",
+      rate: "0.00670000",
+      effectiveAt: simulatedNow,
+      sourceRef: "HESPERIA-FX-BASELINE",
+    },
+  ]);
+
+  const insertedAccounts = await tx
+    .insert(chartOfAccounts)
+    .values([
+      {
+        workspaceId,
+        code: "1010",
+        name: "Cash & Bank Clearing USD",
+        accountType: "ASSET",
+        normalBalance: "DEBIT",
+      },
+      {
+        workspaceId,
+        code: "1100",
+        name: "Accounts Receivable",
+        accountType: "ASSET",
+        normalBalance: "DEBIT",
+      },
+      {
+        workspaceId,
+        code: "2100",
+        name: "Accounts Payable",
+        accountType: "LIABILITY",
+        normalBalance: "CREDIT",
+      },
+      {
+        workspaceId,
+        code: "4000",
+        name: "Energy Trading Revenue",
+        accountType: "REVENUE",
+        normalBalance: "CREDIT",
+      },
+      {
+        workspaceId,
+        code: "5000",
+        name: "Energy Procurement & Ops Expense",
+        accountType: "EXPENSE",
+        normalBalance: "DEBIT",
+      },
+    ])
+    .returning();
+
+  const expAccount = insertedAccounts.find((a) => a.code === "5000");
+  if (!expAccount) {
+    throw new Error("Failed to seed baseline expense account.");
+  }
+
+  const insertedCostCenters = await tx
+    .insert(costCenters)
+    .values([
+      {
+        workspaceId,
+        departmentId: opsDeptId,
+        code: "CC-OPS-01",
+        name: "Norte Offshore Operations",
+      },
+      {
+        workspaceId,
+        departmentId: maintDeptId,
+        code: "CC-MNT-01",
+        name: "Asset Reliability & Turnarounds",
+      },
+    ])
+    .returning();
+
+  const ccOps = insertedCostCenters.find((c) => c.code === "CC-OPS-01");
+  const ccMaint = insertedCostCenters.find((c) => c.code === "CC-MNT-01");
+  if (!ccOps || !ccMaint) {
+    throw new Error("Failed to seed baseline cost centers.");
+  }
+
+  await tx.insert(budgets).values([
+    {
+      workspaceId,
+      costCenterId: ccOps.id,
+      accountId: expAccount.id,
+      fiscalYear: simulatedNow.getUTCFullYear(),
+      currency: "USD",
+      allocatedMinor: 25_000_000,
+      committedMinor: 0,
+      actualMinor: 0,
+    },
+    {
+      workspaceId,
+      costCenterId: ccMaint.id,
+      accountId: expAccount.id,
+      fiscalYear: simulatedNow.getUTCFullYear(),
+      currency: "USD",
+      allocatedMinor: 15_000_000,
+      committedMinor: 0,
+      actualMinor: 0,
+    },
+  ]);
+
   await tx.insert(qaFaultConfigs).values({
     workspaceId,
     injectHttpStatus: null,
@@ -692,6 +860,22 @@ export async function resetWorkspaceOperationalData(
       updatedAt: new Date(),
     })
     .where(eq(workspaces.id, workspaceId));
+
+  await tx
+    .delete(journalLines)
+    .where(eq(journalLines.workspaceId, workspaceId));
+  await tx
+    .delete(journalEntries)
+    .where(eq(journalEntries.workspaceId, workspaceId));
+  await tx.delete(payments).where(eq(payments.workspaceId, workspaceId));
+  await tx.delete(invoices).where(eq(invoices.workspaceId, workspaceId));
+  await tx.delete(settlements).where(eq(settlements.workspaceId, workspaceId));
+  await tx.delete(budgets).where(eq(budgets.workspaceId, workspaceId));
+  await tx.delete(costCenters).where(eq(costCenters.workspaceId, workspaceId));
+  await tx
+    .delete(chartOfAccounts)
+    .where(eq(chartOfAccounts.workspaceId, workspaceId));
+  await tx.delete(fxRates).where(eq(fxRates.workspaceId, workspaceId));
 
   await tx.delete(schedules).where(eq(schedules.workspaceId, workspaceId));
   await tx.delete(trades).where(eq(trades.workspaceId, workspaceId));

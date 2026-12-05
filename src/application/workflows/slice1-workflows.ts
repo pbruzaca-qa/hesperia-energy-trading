@@ -7,17 +7,25 @@ import {
   alarms,
   assetAvailabilityEvents,
   assets,
+  budgets,
+  chartOfAccounts,
   contracts,
+  costCenters,
   counterparties,
   departments,
   facilities,
+  fxRates,
   gasMovements,
   gasStreams,
   inspections,
+  invoices,
+  journalEntries,
+  journalLines,
   marketIndices,
   oilMovements,
   oilProductionUnits,
   oilTanks,
+  payments,
   powerCapacityReservations,
   powerGenerationRecords,
   powerUnits,
@@ -26,6 +34,7 @@ import {
   rolePermissions,
   roles,
   schedules,
+  settlements,
   telemetryPoints,
   telemetryReadings,
   trades,
@@ -93,6 +102,15 @@ export async function readWorkspaceSnapshot(
     contractRows,
     tradeRows,
     scheduleRows,
+    fxRateRows,
+    accountRows,
+    costCenterRows,
+    budgetRows,
+    settlementRows,
+    invoiceRows,
+    paymentRows,
+    journalEntryRows,
+    journalLineRows,
     qaFaultRows,
   ] = await Promise.all([
     db.select().from(departments).where(eq(departments.workspaceId, wsId)),
@@ -234,6 +252,47 @@ export async function readWorkspaceSnapshot(
       .limit(30),
     db
       .select()
+      .from(fxRates)
+      .where(eq(fxRates.workspaceId, wsId))
+      .orderBy(asc(fxRates.baseCurrency)),
+    db
+      .select()
+      .from(chartOfAccounts)
+      .where(eq(chartOfAccounts.workspaceId, wsId))
+      .orderBy(asc(chartOfAccounts.code)),
+    db
+      .select()
+      .from(costCenters)
+      .where(eq(costCenters.workspaceId, wsId))
+      .orderBy(asc(costCenters.code)),
+    db.select().from(budgets).where(eq(budgets.workspaceId, wsId)),
+    db
+      .select()
+      .from(settlements)
+      .where(eq(settlements.workspaceId, wsId))
+      .orderBy(desc(settlements.createdAt))
+      .limit(30),
+    db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.workspaceId, wsId))
+      .orderBy(desc(invoices.createdAt))
+      .limit(30),
+    db
+      .select()
+      .from(payments)
+      .where(eq(payments.workspaceId, wsId))
+      .orderBy(desc(payments.recordedAt))
+      .limit(30),
+    db
+      .select()
+      .from(journalEntries)
+      .where(eq(journalEntries.workspaceId, wsId))
+      .orderBy(desc(journalEntries.recordedAt))
+      .limit(30),
+    db.select().from(journalLines).where(eq(journalLines.workspaceId, wsId)),
+    db
+      .select()
       .from(qaFaultConfigs)
       .where(eq(qaFaultConfigs.workspaceId, wsId))
       .limit(1),
@@ -307,6 +366,15 @@ export async function readWorkspaceSnapshot(
     contracts: contractRows,
     trades: tradeRows,
     schedules: scheduleRows,
+    fxRates: fxRateRows,
+    chartOfAccounts: accountRows,
+    costCenters: costCenterRows,
+    budgets: budgetRows,
+    settlements: settlementRows,
+    invoices: invoiceRows,
+    payments: paymentRows,
+    journalEntries: journalEntryRows,
+    journalLines: journalLineRows,
     qaFaultConfig: qaFaultRows[0] ?? null,
   };
 }
