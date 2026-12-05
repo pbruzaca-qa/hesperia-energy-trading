@@ -34,6 +34,20 @@ import {
   type PaymentRow,
   type SettlementRow,
 } from "./Slice4FinancePanel";
+import {
+  Slice5EnterprisePanel,
+  type ComplianceObligationRow,
+  type DocumentRow,
+  type DocumentVersionRow,
+  type GoodsReceiptRow,
+  type HseIncidentRow,
+  type PurchaseOrderRow,
+  type PurchaseRequisitionRow,
+  type QaExecutionRow,
+  type RiskAssessmentRow,
+  type SparePartRow,
+  type SupplierRow,
+} from "./Slice5EnterprisePanel";
 
 type ActorInfo = {
   id: string;
@@ -177,6 +191,7 @@ type WorkspaceSnapshot = {
     resetEpoch: number;
     simulatedNow: string;
     exploratoryModeEnabled: boolean;
+    exploratorySeed: string | null;
     version: number;
   };
   activeSession: {
@@ -220,6 +235,17 @@ type WorkspaceSnapshot = {
   payments: PaymentRow[];
   journalEntries: JournalEntryRow[];
   journalLines: JournalLineRow[];
+  suppliers: SupplierRow[];
+  spareParts: SparePartRow[];
+  purchaseRequisitions: PurchaseRequisitionRow[];
+  purchaseOrders: PurchaseOrderRow[];
+  goodsReceipts: GoodsReceiptRow[];
+  riskAssessments: RiskAssessmentRow[];
+  hseIncidents: HseIncidentRow[];
+  complianceObligations: ComplianceObligationRow[];
+  documents: DocumentRow[];
+  documentVersions: DocumentVersionRow[];
+  qaExecutions: QaExecutionRow[];
   qaFaultConfig: QaFaultConfigRow | null;
 };
 
@@ -756,7 +782,7 @@ export function Slice1Workbench() {
       <section className="rounded-lg border border-border bg-surface p-6">
         <div className="max-w-2xl space-y-3">
           <p className="font-mono text-xs font-semibold uppercase tracking-wider text-brand-primary">
-            Vertical Slices 1–4 — Operational &amp; Finance Workbench
+            Vertical Slices 1–5 — Full Enterprise Workbench
           </p>
           <h2 className="text-xl font-semibold text-ink-primary">
             Initialize Isolated Visitor Workspace
@@ -765,8 +791,9 @@ export function Slice1Workbench() {
             Each visitor receives an isolated PostgreSQL workspace seeded with
             a deterministic 12-month telemetry baseline, role-based fictional
             personnel, critical assets, oil storage &amp; thermal VCF, natural
-            gas, power generation, preventive schedules, commercial trading
-            contracts, and double-entry finance ledgers.
+            gas, power generation, preventive schedules, commercial trading,
+            double-entry finance, supply chain, governance, exploratory mode,
+            and real-data BI reporting.
           </p>
           <div className="pt-2">
             <button
@@ -1604,6 +1631,26 @@ export function Slice1Workbench() {
         payments={snapshot.payments}
         journalEntries={snapshot.journalEntries}
         journalLines={snapshot.journalLines}
+        busyAction={busyAction}
+        onExecuteCommand={callApi}
+      />
+
+      <Slice5EnterprisePanel
+        workspace={snapshot.workspace}
+        facilities={snapshot.facilities}
+        assets={snapshot.assets}
+        costCenters={snapshot.costCenters}
+        suppliers={snapshot.suppliers}
+        spareParts={snapshot.spareParts}
+        purchaseRequisitions={snapshot.purchaseRequisitions}
+        purchaseOrders={snapshot.purchaseOrders}
+        goodsReceipts={snapshot.goodsReceipts}
+        riskAssessments={snapshot.riskAssessments}
+        hseIncidents={snapshot.hseIncidents}
+        complianceObligations={snapshot.complianceObligations}
+        documents={snapshot.documents}
+        documentVersions={snapshot.documentVersions}
+        qaExecutions={snapshot.qaExecutions}
         busyAction={busyAction}
         onExecuteCommand={callApi}
       />

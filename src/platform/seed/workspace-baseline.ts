@@ -8,14 +8,19 @@ import {
   assets,
   budgets,
   chartOfAccounts,
+  complianceObligations,
   contracts,
   costCenters,
   counterparties,
   departments,
+  documentVersions,
+  documents,
   facilities,
   fxRates,
   gasMovements,
   gasStreams,
+  goodsReceipts,
+  hseIncidents,
   idempotencyRecords,
   inspections,
   invoices,
@@ -30,11 +35,17 @@ import {
   powerGenerationRecords,
   powerUnits,
   preventivePlans,
+  purchaseOrders,
+  purchaseRequisitions,
+  qaExecutions,
   qaFaultConfigs,
+  riskAssessments,
   rolePermissions,
   roles,
   schedules,
   settlements,
+  spareParts,
+  suppliers,
   telemetryPoints,
   telemetryReadings,
   trades,
@@ -42,6 +53,7 @@ import {
   workspaces,
   workspaceTemporalEvents,
 } from "@/db/schema";
+import { computeDocumentChecksumSha256 } from "@/platform/precision-kernel";
 
 export const BASELINE_MONTHLY_VIBRATION_MM_S = [
   "2.150000",
@@ -229,6 +241,10 @@ async function ensureOrganizationSeed(
     { workspaceId, roleId: opsRoleId, permissionCode: "schedule:write" },
     { workspaceId, roleId: opsRoleId, permissionCode: "finance:settle" },
     { workspaceId, roleId: opsRoleId, permissionCode: "invoice:create" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "supply_chain:pr_create" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "supply_chain:receive" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "governance:write" },
+    { workspaceId, roleId: opsRoleId, permissionCode: "reports:read" },
     { workspaceId, roleId: opsRoleId, permissionCode: "actor:switch" },
 
     { workspaceId, roleId: maintRoleId, permissionCode: "workspace:read" },
@@ -239,6 +255,14 @@ async function ensureOrganizationSeed(
     { workspaceId, roleId: maintRoleId, permissionCode: "availability:manage" },
     { workspaceId, roleId: maintRoleId, permissionCode: "inspection:write" },
     { workspaceId, roleId: maintRoleId, permissionCode: "preventive:manage" },
+    {
+      workspaceId,
+      roleId: maintRoleId,
+      permissionCode: "supply_chain:pr_approve",
+    },
+    { workspaceId, roleId: maintRoleId, permissionCode: "supply_chain:po_create" },
+    { workspaceId, roleId: maintRoleId, permissionCode: "governance:write" },
+    { workspaceId, roleId: maintRoleId, permissionCode: "reports:read" },
     { workspaceId, roleId: maintRoleId, permissionCode: "actor:switch" },
 
     { workspaceId, roleId: adminRoleId, permissionCode: "workspace:read" },
@@ -253,6 +277,16 @@ async function ensureOrganizationSeed(
     { workspaceId, roleId: adminRoleId, permissionCode: "ledger:read" },
     { workspaceId, roleId: adminRoleId, permissionCode: "fx:write" },
     { workspaceId, roleId: adminRoleId, permissionCode: "budget:manage" },
+    {
+      workspaceId,
+      roleId: adminRoleId,
+      permissionCode: "supply_chain:pr_approve",
+    },
+    { workspaceId, roleId: adminRoleId, permissionCode: "supply_chain:po_create" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "governance:write" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "exploratory:trigger" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "qa_exec:write" },
+    { workspaceId, roleId: adminRoleId, permissionCode: "reports:read" },
     { workspaceId, roleId: adminRoleId, permissionCode: "qa_lab:configure" },
     { workspaceId, roleId: adminRoleId, permissionCode: "audit:read" },
     { workspaceId, roleId: adminRoleId, permissionCode: "actor:switch" },
@@ -260,6 +294,8 @@ async function ensureOrganizationSeed(
     { workspaceId, roleId: auditorRoleId, permissionCode: "workspace:read" },
     { workspaceId, roleId: auditorRoleId, permissionCode: "audit:read" },
     { workspaceId, roleId: auditorRoleId, permissionCode: "ledger:read" },
+    { workspaceId, roleId: auditorRoleId, permissionCode: "qa_exec:write" },
+    { workspaceId, roleId: auditorRoleId, permissionCode: "reports:read" },
     { workspaceId, roleId: auditorRoleId, permissionCode: "actor:switch" },
   ]);
 
@@ -810,6 +846,100 @@ export async function seedWorkspaceBaseline(
     },
   ]);
 
+  // Slice 5 Supply Chain & Governance baseline
+  await tx.insert(suppliers).values([
+    {
+      workspaceId,
+      code: "SUP-ROTATING-01",
+      name: "Atlas Turbomachinery & Bearings Ltd.",
+      category: "CRITICAL_ROTATING_SPARES",
+    },
+    {
+      workspaceId,
+      code: "SUP-VALVES-01",
+      name: "Meridian Process Seals & Instrumentation",
+      category: "PROCESS_SEALS_AND_VALVES",
+    },
+  ]);
+
+  await tx.insert(spareParts).values([
+    {
+      workspaceId,
+      code: "PART-BRG-K101",
+      name: "K-101 Outboard Thrust Bearing Assembly",
+      unit: "EA",
+      stockQuantity: "4.0000",
+      minStockQuantity: "2.0000",
+      unitCostMinor: 450_000,
+      currency: "USD",
+    },
+    {
+      workspaceId,
+      code: "PART-SEAL-GT01",
+      name: "GT-01 Dry-Gas Cartridge Seal Kit",
+      unit: "EA",
+      stockQuantity: "1.0000",
+      minStockQuantity: "2.0000",
+      unitCostMinor: 820_000,
+      currency: "USD",
+    },
+  ]);
+
+  await tx.insert(riskAssessments).values({
+    workspaceId,
+    facilityId: facility.id,
+    code: "RSK-NORTE-01",
+    title: "K-101 Compressor Bearing Fatigue Exposure",
+    category: "OPERATIONAL_RELIABILITY",
+    likelihoodScore: 4,
+    impactScore: 4,
+    riskScore: 16,
+    mitigationPlan:
+      "Maintain continuous vibration monitoring and keep 2+ spare bearings in stock.",
+    status: "OPEN",
+    ownerActorId: defaultActorId,
+    simulatedAt: simulatedNow,
+  });
+
+  await tx.insert(complianceObligations).values({
+    workspaceId,
+    code: "CMP-ENV-2026",
+    authority: "Offshore Energy & Environmental Regulator",
+    title: "Annual Flare & Compressor Seal Integrity Filing",
+    dueAt: addUtcDays(simulatedNow, 45),
+    status: "COMPLIANT",
+    ownerActorId: defaultActorId,
+  });
+
+  const initialSopSummary =
+    "Baseline Operating Procedure SOP-K101: Maintain bearing vibration <= 4.50 mm/s and verify dry-gas seal delta-P before restart.";
+  const [sopDoc] = await tx
+    .insert(documents)
+    .values({
+      workspaceId,
+      docCode: "DOC-SOP-K101",
+      title: "Compressor K-101 Standard Operating & Integrity Procedure",
+      domain: "ASSET_MANAGEMENT",
+      currentVersion: 1,
+      status: "ACTIVE",
+      createdByActorId: defaultActorId,
+    })
+    .returning();
+
+  if (!sopDoc) {
+    throw new Error("Failed to seed baseline governance document.");
+  }
+
+  await tx.insert(documentVersions).values({
+    workspaceId,
+    documentId: sopDoc.id,
+    versionNumber: 1,
+    contentSummary: initialSopSummary,
+    checksumSha256: computeDocumentChecksumSha256(initialSopSummary),
+    authorActorId: defaultActorId,
+    simulatedAt: simulatedNow,
+  });
+
   await tx.insert(qaFaultConfigs).values({
     workspaceId,
     injectHttpStatus: null,
@@ -860,6 +990,36 @@ export async function resetWorkspaceOperationalData(
       updatedAt: new Date(),
     })
     .where(eq(workspaces.id, workspaceId));
+
+  await tx
+    .delete(qaExecutions)
+    .where(eq(qaExecutions.workspaceId, workspaceId));
+
+  await tx
+    .delete(goodsReceipts)
+    .where(eq(goodsReceipts.workspaceId, workspaceId));
+  await tx
+    .delete(purchaseOrders)
+    .where(eq(purchaseOrders.workspaceId, workspaceId));
+  await tx
+    .delete(purchaseRequisitions)
+    .where(eq(purchaseRequisitions.workspaceId, workspaceId));
+  await tx.delete(spareParts).where(eq(spareParts.workspaceId, workspaceId));
+  await tx.delete(suppliers).where(eq(suppliers.workspaceId, workspaceId));
+
+  await tx
+    .delete(documentVersions)
+    .where(eq(documentVersions.workspaceId, workspaceId));
+  await tx.delete(documents).where(eq(documents.workspaceId, workspaceId));
+  await tx
+    .delete(complianceObligations)
+    .where(eq(complianceObligations.workspaceId, workspaceId));
+  await tx
+    .delete(hseIncidents)
+    .where(eq(hseIncidents.workspaceId, workspaceId));
+  await tx
+    .delete(riskAssessments)
+    .where(eq(riskAssessments.workspaceId, workspaceId));
 
   await tx
     .delete(journalLines)

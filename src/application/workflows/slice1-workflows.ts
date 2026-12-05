@@ -9,14 +9,19 @@ import {
   assets,
   budgets,
   chartOfAccounts,
+  complianceObligations,
   contracts,
   costCenters,
   counterparties,
   departments,
+  documentVersions,
+  documents,
   facilities,
   fxRates,
   gasMovements,
   gasStreams,
+  goodsReceipts,
+  hseIncidents,
   inspections,
   invoices,
   journalEntries,
@@ -30,11 +35,17 @@ import {
   powerGenerationRecords,
   powerUnits,
   preventivePlans,
+  purchaseOrders,
+  purchaseRequisitions,
+  qaExecutions,
   qaFaultConfigs,
+  riskAssessments,
   rolePermissions,
   roles,
   schedules,
   settlements,
+  spareParts,
+  suppliers,
   telemetryPoints,
   telemetryReadings,
   trades,
@@ -111,6 +122,17 @@ export async function readWorkspaceSnapshot(
     paymentRows,
     journalEntryRows,
     journalLineRows,
+    supplierRows,
+    sparePartRows,
+    prRows,
+    poRows,
+    goodsReceiptRows,
+    riskRows,
+    hseRows,
+    complianceRows,
+    documentRows,
+    documentVersionRows,
+    qaExecutionRows,
     qaFaultRows,
   ] = await Promise.all([
     db.select().from(departments).where(eq(departments.workspaceId, wsId)),
@@ -293,6 +315,68 @@ export async function readWorkspaceSnapshot(
     db.select().from(journalLines).where(eq(journalLines.workspaceId, wsId)),
     db
       .select()
+      .from(suppliers)
+      .where(eq(suppliers.workspaceId, wsId))
+      .orderBy(asc(suppliers.code)),
+    db
+      .select()
+      .from(spareParts)
+      .where(eq(spareParts.workspaceId, wsId))
+      .orderBy(asc(spareParts.code)),
+    db
+      .select()
+      .from(purchaseRequisitions)
+      .where(eq(purchaseRequisitions.workspaceId, wsId))
+      .orderBy(desc(purchaseRequisitions.createdAt))
+      .limit(30),
+    db
+      .select()
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.workspaceId, wsId))
+      .orderBy(desc(purchaseOrders.createdAt))
+      .limit(30),
+    db
+      .select()
+      .from(goodsReceipts)
+      .where(eq(goodsReceipts.workspaceId, wsId))
+      .orderBy(desc(goodsReceipts.recordedAt))
+      .limit(30),
+    db
+      .select()
+      .from(riskAssessments)
+      .where(eq(riskAssessments.workspaceId, wsId))
+      .orderBy(desc(riskAssessments.createdAt))
+      .limit(30),
+    db
+      .select()
+      .from(hseIncidents)
+      .where(eq(hseIncidents.workspaceId, wsId))
+      .orderBy(desc(hseIncidents.recordedAt))
+      .limit(30),
+    db
+      .select()
+      .from(complianceObligations)
+      .where(eq(complianceObligations.workspaceId, wsId))
+      .orderBy(asc(complianceObligations.code)),
+    db
+      .select()
+      .from(documents)
+      .where(eq(documents.workspaceId, wsId))
+      .orderBy(asc(documents.docCode)),
+    db
+      .select()
+      .from(documentVersions)
+      .where(eq(documentVersions.workspaceId, wsId))
+      .orderBy(desc(documentVersions.versionNumber))
+      .limit(30),
+    db
+      .select()
+      .from(qaExecutions)
+      .where(eq(qaExecutions.workspaceId, wsId))
+      .orderBy(desc(qaExecutions.recordedAt))
+      .limit(30),
+    db
+      .select()
       .from(qaFaultConfigs)
       .where(eq(qaFaultConfigs.workspaceId, wsId))
       .limit(1),
@@ -375,6 +459,17 @@ export async function readWorkspaceSnapshot(
     payments: paymentRows,
     journalEntries: journalEntryRows,
     journalLines: journalLineRows,
+    suppliers: supplierRows,
+    spareParts: sparePartRows,
+    purchaseRequisitions: prRows,
+    purchaseOrders: poRows,
+    goodsReceipts: goodsReceiptRows,
+    riskAssessments: riskRows,
+    hseIncidents: hseRows,
+    complianceObligations: complianceRows,
+    documents: documentRows,
+    documentVersions: documentVersionRows,
+    qaExecutions: qaExecutionRows,
     qaFaultConfig: qaFaultRows[0] ?? null,
   };
 }
@@ -1191,7 +1286,9 @@ export async function executeCorrectiveWorkOrder(params: {
     .returning();
 
   const availabilityKind =
-    wo.orderType === "PREVENTIVE" ? ("PLANNED" as const) : ("UNPLANNED" as const);
+    wo.orderType === "PREVENTIVE"
+      ? ("PLANNED" as const)
+      : ("UNPLANNED" as const);
 
   const [availabilityEvent] = await tx
     .insert(assetAvailabilityEvents)

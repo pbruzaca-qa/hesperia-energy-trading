@@ -5,3 +5,5 @@ export * from "./gas";
 export * from "./power";
 export * from "./trading";
 export * from "./finance";
+export * from "./supply-chain";
+export * from "./governance";
