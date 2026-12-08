@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getTestDb, getTestPgPool } from "@/db";
-import { budgets, sessions, workspaces } from "@/db/schema";
+import { budgets, chartOfAccounts, sessions, workspaces } from "@/db/schema";
 import { readWorkspaceSnapshot } from "@/application/workflows/slice1-workflows";
 import {
   addDocumentVersion,
@@ -291,6 +291,247 @@ describe("Vertical Slice 5 — Supply Chain, Governance, Exploratory Mode, QA Ex
     expect(budgetFinal?.actualMinor).toBe(1_640_000);
   }, 30_000);
 
+  it("resolves alternative EXPENSE budget without account 5000, ignores non-EXPENSE accounts, and rejects missing/ambiguous budgets", async () => {
+    const db = getTestDb();
+    const boot = await bootstrapVisitorWorkspaceSession(db, {
+      isQaAutomation: true,
+    });
+    createdWorkspaceIds.push(boot.workspaceId);
+
+    const ctxOps = await resolveAuthenticatedSession(
+      db,
+      qaRequest("http://localhost/api/v1/workspace", boot.rawToken)
+    );
+    const snap = await readWorkspaceSnapshot(db, ctxOps);
+
+    const ccMaint = snap.costCenters.find((c) => c.code === "CC-MNT-01");
+    const sealPart = snap.spareParts.find((p) => p.code === "PART-SEAL-GT01");
+    const supplier = snap.suppliers.find((s) => s.code === "SUP-VALVES-01");
+    const maintActor = snap.actors.find((a) => a.employeeCode === "ACT-MNT-01");
+    if (!ccMaint || !sealPart || !supplier || !maintActor) {
+      throw new Error("Expected Slice 5 baseline supply-chain entities.");
+    }
+
+    await db
+      .update(sessions)
+      .set({ activeActorId: maintActor.id })
+      .where(eq(sessions.id, boot.sessionId));
+    const ctxMaint = await resolveAuthenticatedSession(
+      db,
+      qaRequest("http://localhost/api/v1/workspace", boot.rawToken)
+    );
+
+    const fiscalYear = ctxOps.workspace.simulatedNow.getUTCFullYear();
+
+    // Remove hardcoded "5000" code by renaming it to custom EXPENSE code "5100"
+    await db
+      .update(chartOfAccounts)
+      .set({ code: "5100" })
+      .where(
+        and(
+          eq(chartOfAccounts.workspaceId, boot.workspaceId),
+          eq(chartOfAccounts.code, "5000")
+        )
+      );
+
+    // 1. Fallback to unique EXPENSE budget ("5100") succeeds for PO + Goods Receipt
+    const prFallback = await db.transaction((tx) =>
+      createPurchaseRequisition({
+        tx,
+        ctx: ctxOps,
+        input: {
+          costCenterId: ccMaint.id,
+          sparePartId: sealPart.id,
+          quantity: "1.0000",
+          justification: "Fallback EXPENSE account test.",
+        },
+      })
+    );
+    const approvedFallback = await db.transaction((tx) =>
+      reviewPurchaseRequisition({
+        tx,
+        ctx: ctxMaint,
+        requisitionId: prFallback.id,
+        input: { decision: "APPROVE", expectedVersion: 1 },
+      })
+    );
+    const poFallback = await db.transaction((tx) =>
+      createPurchaseOrder({
+        tx,
+        ctx: ctxMaint,
+        input: {
+          purchaseRequisitionId: prFallback.id,
+          supplierId: supplier.id,
+          quoteReference: "QT-ALT-5100",
+          expectedPrVersion: approvedFallback.after.version,
+        },
+      })
+    );
+    expect(poFallback.purchaseOrder.status).toBe("OPEN");
+
+    const recvFallback = await db.transaction((tx) =>
+      receivePurchaseOrderGoods({
+        tx,
+        ctx: ctxOps,
+        purchaseOrderId: poFallback.purchaseOrder.id,
+        input: {
+          receivedQuantity: "1.0000",
+          logisticsTrackingRef: "TRK-ALT-5100",
+          logisticsStatus: "INSPECTED",
+          expectedVersion: 1,
+        },
+      })
+    );
+    expect(recvFallback.purchaseOrder.status).toBe("RECEIVED");
+
+    const [budgetAfterFallback] = await db
+      .select()
+      .from(budgets)
+      .where(
+        and(
+          eq(budgets.workspaceId, boot.workspaceId),
+          eq(budgets.costCenterId, ccMaint.id),
+          eq(budgets.fiscalYear, fiscalYear)
+        )
+      );
+    expect(budgetAfterFallback?.committedMinor).toBe(0);
+    expect(budgetAfterFallback?.actualMinor).toBe(820_000);
+
+    // Prepare a second approved PR to test ambiguity, non-EXPENSE isolation, and missing budget
+    const prGuard = await db.transaction((tx) =>
+      createPurchaseRequisition({
+        tx,
+        ctx: ctxOps,
+        input: {
+          costCenterId: ccMaint.id,
+          sparePartId: sealPart.id,
+          quantity: "1.0000",
+          justification: "Budget guard test.",
+        },
+      })
+    );
+    const approvedGuard = await db.transaction((tx) =>
+      reviewPurchaseRequisition({
+        tx,
+        ctx: ctxMaint,
+        requisitionId: prGuard.id,
+        input: { decision: "APPROVE", expectedVersion: 1 },
+      })
+    );
+
+    // 2. Ambiguous multiple EXPENSE budgets (without "5000") -> 409 STATE_CONFLICT
+    const [expAlt2] = await db
+      .insert(chartOfAccounts)
+      .values({
+        workspaceId: boot.workspaceId,
+        code: "5200",
+        name: "Secondary Maintenance Expense",
+        accountType: "EXPENSE",
+        normalBalance: "DEBIT",
+      })
+      .returning();
+    if (!expAlt2) {
+      throw new Error("Failed to insert secondary EXPENSE account.");
+    }
+    await db.insert(budgets).values({
+      workspaceId: boot.workspaceId,
+      costCenterId: ccMaint.id,
+      accountId: expAlt2.id,
+      fiscalYear,
+      currency: "USD",
+      allocatedMinor: 5_000_000,
+    });
+
+    await expect(
+      db.transaction((tx) =>
+        createPurchaseOrder({
+          tx,
+          ctx: ctxMaint,
+          input: {
+            purchaseRequisitionId: prGuard.id,
+            supplierId: supplier.id,
+            quoteReference: "QT-AMBIGUOUS",
+            expectedPrVersion: approvedGuard.after.version,
+          },
+        })
+      )
+    ).rejects.toMatchObject({ status: 409, code: "STATE_CONFLICT" });
+
+    // 3. Only non-EXPENSE (REVENUE) budget present -> ignored, fails with 409 STATE_CONFLICT
+    await db
+      .delete(budgets)
+      .where(
+        and(
+          eq(budgets.workspaceId, boot.workspaceId),
+          eq(budgets.costCenterId, ccMaint.id),
+          eq(budgets.fiscalYear, fiscalYear)
+        )
+      );
+
+    const [revAcc] = await db
+      .insert(chartOfAccounts)
+      .values({
+        workspaceId: boot.workspaceId,
+        code: "4999",
+        name: "Auxiliary Revenue",
+        accountType: "REVENUE",
+        normalBalance: "CREDIT",
+      })
+      .returning();
+    if (!revAcc) {
+      throw new Error("Failed to insert REVENUE account.");
+    }
+    await db.insert(budgets).values({
+      workspaceId: boot.workspaceId,
+      costCenterId: ccMaint.id,
+      accountId: revAcc.id,
+      fiscalYear,
+      currency: "USD",
+      allocatedMinor: 5_000_000,
+    });
+
+    await expect(
+      db.transaction((tx) =>
+        createPurchaseOrder({
+          tx,
+          ctx: ctxMaint,
+          input: {
+            purchaseRequisitionId: prGuard.id,
+            supplierId: supplier.id,
+            quoteReference: "QT-REV-ONLY",
+            expectedPrVersion: approvedGuard.after.version,
+          },
+        })
+      )
+    ).rejects.toMatchObject({ status: 409, code: "STATE_CONFLICT" });
+
+    // 4. No budget rows at all -> explicit 409 STATE_CONFLICT (no silent bypass)
+    await db
+      .delete(budgets)
+      .where(
+        and(
+          eq(budgets.workspaceId, boot.workspaceId),
+          eq(budgets.costCenterId, ccMaint.id),
+          eq(budgets.fiscalYear, fiscalYear)
+        )
+      );
+
+    await expect(
+      db.transaction((tx) =>
+        createPurchaseOrder({
+          tx,
+          ctx: ctxMaint,
+          input: {
+            purchaseRequisitionId: prGuard.id,
+            supplierId: supplier.id,
+            quoteReference: "QT-NO-BUDGET",
+            expectedPrVersion: approvedGuard.after.version,
+          },
+        })
+      )
+    ).rejects.toMatchObject({ status: 409, code: "STATE_CONFLICT" });
+  }, 30_000);
+
   it("enforces Governance versioning, reproducible Exploratory Mode, QA Executions & real-data BI report", async () => {
     const db = getTestDb();
     const boot = await bootstrapVisitorWorkspaceSession(db, {
@@ -305,7 +546,6 @@ describe("Vertical Slice 5 — Supply Chain, Governance, Exploratory Mode, QA Ex
     const snap = await readWorkspaceSnapshot(db, ctxOps);
     const doc = snap.documents[0];
     const adminActor = snap.actors.find((a) => a.employeeCode === "ACT-ADM-01");
-
     if (!doc || !adminActor) {
       throw new Error("Expected Slice 5 baseline governance & admin entities.");
     }

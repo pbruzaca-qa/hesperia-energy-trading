@@ -46,6 +46,8 @@ import {
 } from "@/platform/precision-kernel";
 import { recordTelemetryAndEvaluateAlarm } from "./slice1-workflows";
 
+const DEFAULT_PROCUREMENT_ACCOUNT_CODE = "5000";
+
 function roundHalfUpBigInt(numerator: bigint, denominator: bigint): bigint {
   if (denominator <= 0n) {
     throw new Error("Denominator must be positive.");
@@ -53,6 +55,100 @@ function roundHalfUpBigInt(numerator: bigint, denominator: bigint): bigint {
   const q = numerator / denominator;
   const r = numerator % denominator;
   return r * 2n >= denominator ? q + 1n : q;
+}
+
+async function resolveProcurementBudgetRow(params: {
+  tx: HesperiaTransaction;
+  wsId: string;
+  costCenterId: string;
+  fiscalYear: number;
+}) {
+  const { tx, wsId, costCenterId, fiscalYear } = params;
+
+  const [defaultAcc] = await tx
+    .select({ id: chartOfAccounts.id })
+    .from(chartOfAccounts)
+    .where(
+      and(
+        eq(chartOfAccounts.workspaceId, wsId),
+        eq(chartOfAccounts.code, DEFAULT_PROCUREMENT_ACCOUNT_CODE),
+        eq(chartOfAccounts.accountType, "EXPENSE"),
+        eq(chartOfAccounts.isActive, true)
+      )
+    )
+    .limit(1);
+
+  if (defaultAcc) {
+    const [preferredBudget] = await tx
+      .select()
+      .from(budgets)
+      .where(
+        and(
+          eq(budgets.workspaceId, wsId),
+          eq(budgets.costCenterId, costCenterId),
+          eq(budgets.accountId, defaultAcc.id),
+          eq(budgets.fiscalYear, fiscalYear)
+        )
+      )
+      .for("update")
+      .limit(1);
+
+    if (preferredBudget) {
+      return preferredBudget;
+    }
+  }
+
+  const expenseCandidates = await tx
+    .select({ id: budgets.id })
+    .from(budgets)
+    .innerJoin(
+      chartOfAccounts,
+      and(
+        eq(chartOfAccounts.id, budgets.accountId),
+        eq(chartOfAccounts.workspaceId, wsId)
+      )
+    )
+    .where(
+      and(
+        eq(budgets.workspaceId, wsId),
+        eq(budgets.costCenterId, costCenterId),
+        eq(budgets.fiscalYear, fiscalYear),
+        eq(chartOfAccounts.accountType, "EXPENSE"),
+        eq(chartOfAccounts.isActive, true)
+      )
+    );
+
+  if (expenseCandidates.length === 1 && expenseCandidates[0]) {
+    const [resolvedBudget] = await tx
+      .select()
+      .from(budgets)
+      .where(
+        and(
+          eq(budgets.workspaceId, wsId),
+          eq(budgets.id, expenseCandidates[0].id)
+        )
+      )
+      .for("update")
+      .limit(1);
+
+    if (resolvedBudget) {
+      return resolvedBudget;
+    }
+  }
+
+  if (expenseCandidates.length > 1) {
+    throw new HesperiaAppError({
+      status: 409,
+      code: "STATE_CONFLICT",
+      message: `Ambiguous procurement budget configuration: multiple EXPENSE budget rows exist for cost center ${costCenterId} in fiscal year ${fiscalYear}, and default account "${DEFAULT_PROCUREMENT_ACCOUNT_CODE}" was not matched.`,
+    });
+  }
+
+  throw new HesperiaAppError({
+    status: 409,
+    code: "STATE_CONFLICT",
+    message: `Missing procurement budget configuration: no EXPENSE budget row found for cost center ${costCenterId} in fiscal year ${fiscalYear}.`,
+  });
 }
 
 export async function createPurchaseRequisition(params: {
@@ -333,60 +429,38 @@ export async function createPurchaseOrder(params: {
     });
   }
 
-  const [expAcc] = await tx
-    .select()
-    .from(chartOfAccounts)
-    .where(
-      and(
-        eq(chartOfAccounts.workspaceId, wsId),
-        eq(chartOfAccounts.code, "5000")
-      )
-    )
-    .limit(1);
+  const fiscalYear = ctx.workspace.simulatedNow.getUTCFullYear();
+  const budgetRow = await resolveProcurementBudgetRow({
+    tx,
+    wsId,
+    costCenterId: pr.costCenterId,
+    fiscalYear,
+  });
 
-  if (expAcc) {
-    const fiscalYear = ctx.workspace.simulatedNow.getUTCFullYear();
-    const [budgetRow] = await tx
-      .select()
-      .from(budgets)
-      .where(
-        and(
-          eq(budgets.workspaceId, wsId),
-          eq(budgets.costCenterId, pr.costCenterId),
-          eq(budgets.accountId, expAcc.id),
-          eq(budgets.fiscalYear, fiscalYear)
-        )
-      )
-      .for("update")
-      .limit(1);
-
-    if (budgetRow) {
-      const nextTotalUsed =
-        budgetRow.committedMinor +
-        budgetRow.actualMinor +
-        pr.estimatedAmountMinor;
-      if (nextTotalUsed > budgetRow.allocatedMinor) {
-        const remaining =
-          budgetRow.allocatedMinor -
-          budgetRow.committedMinor -
-          budgetRow.actualMinor;
-        throw new HesperiaAppError({
-          status: 422,
-          code: "VALIDATION_ERROR",
-          message: `PO commitment (${pr.estimatedAmountMinor} minor) exceeds remaining budget (${Math.max(0, remaining)} minor).`,
-        });
-      }
-
-      await tx
-        .update(budgets)
-        .set({
-          committedMinor: budgetRow.committedMinor + pr.estimatedAmountMinor,
-          version: budgetRow.version + 1,
-          updatedAt: new Date(),
-        })
-        .where(eq(budgets.id, budgetRow.id));
-    }
+  const nextTotalUsed =
+    budgetRow.committedMinor +
+    budgetRow.actualMinor +
+    pr.estimatedAmountMinor;
+  if (nextTotalUsed > budgetRow.allocatedMinor) {
+    const remaining =
+      budgetRow.allocatedMinor -
+      budgetRow.committedMinor -
+      budgetRow.actualMinor;
+    throw new HesperiaAppError({
+      status: 422,
+      code: "VALIDATION_ERROR",
+      message: `PO commitment (${pr.estimatedAmountMinor} minor) exceeds remaining budget (${Math.max(0, remaining)} minor).`,
+    });
   }
+
+  await tx
+    .update(budgets)
+    .set({
+      committedMinor: budgetRow.committedMinor + pr.estimatedAmountMinor,
+      version: budgetRow.version + 1,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(budgets.workspaceId, wsId), eq(budgets.id, budgetRow.id)));
 
   const poNumber = `PO-${ctx.workspace.resetEpoch}-${Date.now().toString(36).toUpperCase()}-${randomBytes(2).toString("hex").toUpperCase()}`;
 
@@ -532,6 +606,14 @@ export async function receivePurchaseOrderGoods(params: {
     throw new Error("Referenced spare part missing during goods receipt.");
   }
 
+  const fiscalYear = ctx.workspace.simulatedNow.getUTCFullYear();
+  const budgetRow = await resolveProcurementBudgetRow({
+    tx,
+    wsId,
+    costCenterId: po.costCenterId,
+    fiscalYear,
+  });
+
   const receiptNumber = `GR-${ctx.workspace.resetEpoch}-${Date.now().toString(36).toUpperCase()}-${randomBytes(2).toString("hex").toUpperCase()}`;
   const normalizedRecv = formatScaledDecimal(recvScaled, 4);
 
@@ -577,55 +659,26 @@ export async function receivePurchaseOrderGoods(params: {
     .where(and(eq(purchaseOrders.workspaceId, wsId), eq(purchaseOrders.id, po.id)))
     .returning();
 
-  const [expAcc] = await tx
-    .select()
-    .from(chartOfAccounts)
-    .where(
-      and(
-        eq(chartOfAccounts.workspaceId, wsId),
-        eq(chartOfAccounts.code, "5000")
-      )
+  const receivedValueMinor = Number(
+    roundHalfUpBigInt(
+      BigInt(po.totalAmountMinor) * recvScaled,
+      orderedScaled
     )
-    .limit(1);
+  );
+  const releaseCommitted = Math.min(
+    budgetRow.committedMinor,
+    receivedValueMinor
+  );
 
-  if (expAcc) {
-    const fiscalYear = ctx.workspace.simulatedNow.getUTCFullYear();
-    const [budgetRow] = await tx
-      .select()
-      .from(budgets)
-      .where(
-        and(
-          eq(budgets.workspaceId, wsId),
-          eq(budgets.costCenterId, po.costCenterId),
-          eq(budgets.accountId, expAcc.id),
-          eq(budgets.fiscalYear, fiscalYear)
-        )
-      )
-      .for("update")
-      .limit(1);
-
-    if (budgetRow) {
-      const receivedValueMinor = Number(
-        roundHalfUpBigInt(
-          BigInt(po.totalAmountMinor) * recvScaled,
-          orderedScaled
-        )
-      );
-      const releaseCommitted = Math.min(
-        budgetRow.committedMinor,
-        receivedValueMinor
-      );
-      await tx
-        .update(budgets)
-        .set({
-          committedMinor: budgetRow.committedMinor - releaseCommitted,
-          actualMinor: budgetRow.actualMinor + receivedValueMinor,
-          version: budgetRow.version + 1,
-          updatedAt: new Date(),
-        })
-        .where(eq(budgets.id, budgetRow.id));
-    }
-  }
+  await tx
+    .update(budgets)
+    .set({
+      committedMinor: budgetRow.committedMinor - releaseCommitted,
+      actualMinor: budgetRow.actualMinor + receivedValueMinor,
+      version: budgetRow.version + 1,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(budgets.workspaceId, wsId), eq(budgets.id, budgetRow.id)));
 
   if (!receipt || !updatedPart || !updatedPo) {
     throw new Error("Failed to complete goods receipt.");
@@ -765,6 +818,7 @@ export async function recordHseIncident(params: {
       .from(assets)
       .where(and(eq(assets.workspaceId, wsId), eq(assets.id, input.assetId)))
       .limit(1);
+
     if (!asset) {
       throw new HesperiaAppError({
         status: 404,
@@ -772,6 +826,7 @@ export async function recordHseIncident(params: {
         message: "Asset was not found in the active workspace.",
       });
     }
+
     if (asset.facilityId !== facility.id) {
       throw new HesperiaAppError({
         status: 422,
@@ -1110,6 +1165,7 @@ export async function buildWorkspaceBiReport(
   const resetEpoch = wsRow?.resetEpoch ?? ctx.workspace.resetEpoch;
   const periodEnd = wsRow?.simulatedNow ?? ctx.workspace.simulatedNow;
   const periodStart = new Date(periodEnd.getTime() - 30 * 24 * 3_600_000);
+
   const downtimeWindows = availRows
     .map((ev) => ({
       startsAt: ev.startsAt,
@@ -1122,6 +1178,7 @@ export async function buildWorkspaceBiReport(
     periodStart,
     periodEnd,
   });
+
   const operatingHours = Math.max(0, 720 - downtimeHours);
   const correctiveOrders = woRows.filter((w) => w.orderType === "CORRECTIVE");
   const completedCorrective = correctiveOrders.filter(
