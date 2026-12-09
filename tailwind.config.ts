@@ -8,24 +8,24 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        canvas: "#F7F8FA",
+        canvas: "#F8FAFC",
         surface: "#FFFFFF",
-        "surface-muted": "#F1F4F8",
-        border: "#D8DEE6",
+        "surface-muted": "#F1F5F9",
+        border: "#E2E8F0",
         ink: {
-          primary: "#142030",
-          secondary: "#44546A",
-          muted: "#6E7E91",
+          primary: "#0F172A",
+          secondary: "#475569",
+          muted: "#64748B",
         },
         brand: {
-          primary: "#0F4C81",
-          hover: "#0B3A63",
+          primary: "#0284C7",
+          hover: "#0369A1",
         },
         semantic: {
-          ok: "#1F7A53",
-          warn: "#B4690E",
-          danger: "#B42318",
-          info: "#1D4ED8",
+          ok: "#059669",
+          warn: "#D97706",
+          danger: "#DC2626",
+          info: "#0284C7",
         },
       },
       fontFamily: {

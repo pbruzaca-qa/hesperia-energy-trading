@@ -4,12 +4,18 @@ test("Vertical Slice 4 end-to-end settlement, FX invoice, RBAC issue, payment an
   page,
 }) => {
   await page.goto("/");
+  await page.getByTestId("enter-workspace-btn").click();
 
   await page.getByTestId("bootstrap-workspace-btn").click();
   await expect(page.getByTestId("reset-epoch-badge")).toHaveText("Epoch #1");
+
+  await page.getByTestId("tab-finance").click();
   await expect(page.getByTestId("ledger-balance-badge")).toContainText(
     "Ledger BALANCED"
   );
+
+  // Switch to Energy Trading tab for trade -> schedule -> delivery
+  await page.getByTestId("tab-trading").click();
 
   // 1. Create 500 bbl oil trade as ACT-OPS-01
   const oilContractValue = await page
@@ -73,6 +79,9 @@ test("Vertical Slice 4 end-to-end settlement, FX invoice, RBAC issue, payment an
   await expect(page.getByTestId("api-feedback-banner")).toContainText(
     "HTTP 200"
   );
+
+  // Switch to Finance & Billing tab for settlement, FX invoice, and payment
+  await page.getByTestId("tab-finance").click();
 
   // 5. Switch to ACT-OPS-01: Finalize Settlement (-5000 minor) & Create EUR Invoice
   await page.getByTestId("actor-select").selectOption(opsOptionValue);

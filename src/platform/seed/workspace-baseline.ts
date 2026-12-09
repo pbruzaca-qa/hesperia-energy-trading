@@ -141,11 +141,13 @@ async function ensureOrganizationSeed(
       .select()
       .from(departments)
       .where(eq(departments.workspaceId, workspaceId));
+
     const opsDept = existingDepts.find((d) => d.code === "OPS");
     const maintDept = existingDepts.find((d) => d.code === "MAINT");
     if (!opsDept || !maintDept) {
       throw new Error("Existing baseline departments missing.");
     }
+
     return {
       defaultActorId: existingDefault.id,
       opsDeptId: opsDept.id,
@@ -307,7 +309,7 @@ async function ensureOrganizationSeed(
         departmentId: opsDeptId,
         roleId: opsRoleId,
         employeeCode: BASELINE_CODES.DEFAULT_ACTOR_EMPLOYEE_CODE,
-        displayName: "Clara Mendes",
+        displayName: "Danae Seriphos",
         jobTitle: "Senior Field Operations Engineer",
       },
       {
@@ -315,7 +317,7 @@ async function ensureOrganizationSeed(
         departmentId: maintDeptId,
         roleId: maintRoleId,
         employeeCode: "ACT-MNT-01",
-        displayName: "Henrique Vale",
+        displayName: "Wei Zhang",
         jobTitle: "Maintenance Reliability Supervisor",
       },
       {
@@ -331,7 +333,7 @@ async function ensureOrganizationSeed(
         departmentId: qaDeptId,
         roleId: auditorRoleId,
         employeeCode: "ACT-AUD-01",
-        displayName: "Mateus Duarte",
+        displayName: "Kauã Guarani",
         jobTitle: "Internal QA & Compliance Auditor",
       },
     ])
@@ -913,6 +915,7 @@ export async function seedWorkspaceBaseline(
 
   const initialSopSummary =
     "Baseline Operating Procedure SOP-K101: Maintain bearing vibration <= 4.50 mm/s and verify dry-gas seal delta-P before restart.";
+
   const [sopDoc] = await tx
     .insert(documents)
     .values({

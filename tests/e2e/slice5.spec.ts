@@ -4,9 +4,12 @@ test("Vertical Slice 5 end-to-end supply chain, governance, exploratory seed and
   page,
 }) => {
   await page.goto("/");
+  await page.getByTestId("enter-workspace-btn").click();
 
   await page.getByTestId("bootstrap-workspace-btn").click();
   await expect(page.getByTestId("reset-epoch-badge")).toHaveText("Epoch #1");
+
+  await page.getByTestId("tab-enterprise").click();
   await expect(page.getByTestId("spare-parts-table")).toContainText(
     "LOW_STOCK"
   );

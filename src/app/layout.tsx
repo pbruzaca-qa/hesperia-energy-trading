@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import "./globals.css";
+
+const FOOTER_IMPACT_PHRASE =
+  "Precision-driven energy simulation and quality engineering.";
+const GITHUB_REPOSITORY_URL =
+  "https://github.com/hesperia-energy-trading/hesperia-energy-trading";
 
 export const metadata: Metadata = {
   title: "Hesperia Energy & Trading",
@@ -20,34 +24,20 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to main content
         </a>
 
-        <header className="border-b border-border bg-surface">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-            <div className="flex items-center gap-3">
-              <Link
-                href="/"
-                className="text-base font-semibold tracking-tight text-ink-primary hover:text-brand-primary"
-              >
-                HESPERIA ENERGY &amp; TRADING
-              </Link>
-              <span className="rounded border border-border bg-surface-muted px-2 py-0.5 font-mono text-xs text-ink-secondary">
-                FOUNDATION v0.1
-              </span>
-            </div>
-
-            <p className="text-xs text-ink-muted">
-              Simulated environment. All assets, counterparties, operations and financial values are fictional.
-            </p>
-          </div>
-        </header>
-
-        <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
-          {children}
-        </main>
+        <div className="flex flex-1 flex-col">{children}</div>
 
         <footer className="border-t border-border bg-surface">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-6 py-4 text-xs text-ink-muted">
-            <span>Hesperia Energy &amp; Trading — Light Precision Foundation</span>
-            <span>Transversal QA System Under Test (SUT)</span>
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-4 text-xs text-ink-secondary">
+            <span>© 2026 • Hesperia Energy &amp; Trading</span>
+            <span className="text-ink-muted">{FOOTER_IMPACT_PHRASE}</span>
+            <a
+              href={GITHUB_REPOSITORY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-brand-primary hover:text-brand-hover hover:underline"
+            >
+              GitHub
+            </a>
           </div>
         </footer>
       </body>

@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { HealthCheckBadge } from "./HealthCheckBadge";
 import {
   Slice2DomainsPanel,
   type GasMovementRow,
@@ -293,6 +302,141 @@ type BannerFeedback = {
   qaInjectedFault: boolean;
 };
 
+type DomainTabId =
+  | "operations"
+  | "domains"
+  | "trading"
+  | "finance"
+  | "enterprise";
+
+type Slice1WorkbenchProps = {
+  initialActorCode?: string;
+  onBackToLanding?: () => void;
+};
+
+const DOMAIN_TABS: ReadonlyArray<{
+  id: DomainTabId;
+  label: string;
+  icon: ReactNode;
+}> = [
+  {
+    id: "operations",
+    label: "Operations & Assets",
+    icon: (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        className="h-4 w-4 shrink-0"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M3.75 12h3.5l2.25-6 4.5 12 2.25-6h4"
+        />
+      </svg>
+    ),
+  },
+  {
+    id: "domains",
+    label: "Oil, Gas & Power",
+    icon: (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        className="h-4 w-4 shrink-0"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M12 3.75c-3.75 4.2-6 7.42-6 10.5a6 6 0 1 0 12 0c0-3.08-2.25-6.3-6-10.5Z"
+        />
+      </svg>
+    ),
+  },
+  {
+    id: "trading",
+    label: "Energy Trading",
+    icon: (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        className="h-4 w-4 shrink-0"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M3 17.25 9 11.25l4.5 4.5L21 8.25m0 0v5.25m0-5.25h-5.25"
+        />
+      </svg>
+    ),
+  },
+  {
+    id: "finance",
+    label: "Finance & Billing",
+    icon: (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        className="h-4 w-4 shrink-0"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M3.75 6.75h16.5v10.5H3.75V6.75Zm0 3.75h16.5m-12 3.75h3"
+        />
+      </svg>
+    ),
+  },
+  {
+    id: "enterprise",
+    label: "Enterprise & QA Lab",
+    icon: (
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        className="h-4 w-4 shrink-0"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"
+        />
+      </svg>
+    ),
+  },
+];
+
+function getInitials(displayName: string): string {
+  const parts = displayName
+    .trim()
+    .split(/\s+/)
+    .filter((p) => p.length > 0);
+  const firstPart = parts[0];
+  if (!firstPart) return "HE";
+  const lastPart = parts[parts.length - 1];
+  if (parts.length === 1 || !lastPart) {
+    return firstPart.slice(0, 2).toUpperCase();
+  }
+  const first = firstPart.charAt(0);
+  const last = lastPart.charAt(0);
+  return `${first}${last}`.toUpperCase();
+}
+
 function formatUtc(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -317,7 +461,7 @@ function badgeClassForTone(
     case "danger":
       return "border-semantic-danger/30 bg-red-50 text-semantic-danger";
     case "info":
-      return "border-semantic-info/30 bg-blue-50 text-semantic-info";
+      return "border-semantic-info/30 bg-sky-50 text-semantic-info";
     case "neutral":
       return "border-border bg-surface-muted text-ink-secondary";
   }
@@ -364,13 +508,26 @@ function toneForWorkOrderStatus(status: WorkOrderRow["status"]) {
   }
 }
 
-export function Slice1Workbench() {
+export function Slice1Workbench({
+  initialActorCode,
+  onBackToLanding,
+}: Slice1WorkbenchProps) {
   const [initializing, setInitializing] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
   const [feedback, setFeedback] = useState<BannerFeedback | null>(null);
+  const [activeTab, setActiveTab] = useState<DomainTabId>("operations");
 
   const lastServerActorIdRef = useRef<string | null>(null);
+  const appliedInitialActorRef = useRef(false);
+  const tabRefs = useRef<Record<DomainTabId, HTMLButtonElement | null>>({
+    operations: null,
+    domains: null,
+    trading: null,
+    finance: null,
+    enterprise: null,
+  });
+
   const [selectedActorId, setSelectedActorId] = useState("");
   const [resetReason, setResetReason] = useState(
     "Restore 12-month baseline state"
@@ -504,6 +661,32 @@ export function Slice1Workbench() {
     })();
   }, [refreshWorkspace]);
 
+  useEffect(() => {
+    if (
+      !snapshot ||
+      !initialActorCode ||
+      appliedInitialActorRef.current ||
+      snapshot.activeSession.activeActorCode === initialActorCode
+    ) {
+      return;
+    }
+
+    const targetActor = snapshot.actors.find(
+      (a) => a.employeeCode === initialActorCode
+    );
+    if (!targetActor) return;
+
+    appliedInitialActorRef.current = true;
+    void (async () => {
+      await fetch("/api/v1/session/actor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actorId: targetActor.id }),
+      });
+      await refreshWorkspace();
+    })();
+  }, [initialActorCode, refreshWorkspace, snapshot]);
+
   async function callApi<T>(params: {
     actionName: string;
     endpoint: string;
@@ -559,7 +742,6 @@ export function Slice1Workbench() {
         correlationId,
         qaInjectedFault,
       });
-
       return true;
     } catch {
       setFeedback({
@@ -582,6 +764,15 @@ export function Slice1Workbench() {
   const primaryPoint = snapshot?.telemetryPoints[0] ?? null;
   const primaryOilUnit = snapshot?.oilUnits[0] ?? null;
 
+  const activeActor = useMemo(() => {
+    if (!snapshot) return null;
+    return (
+      snapshot.actors.find(
+        (a) => a.id === snapshot.activeSession.activeActorId
+      ) ?? null
+    );
+  }, [snapshot]);
+
   const openAlarm = useMemo(
     () => snapshot?.alarms.find((a) => a.state !== "NORMAL") ?? null,
     [snapshot]
@@ -596,6 +787,31 @@ export function Slice1Workbench() {
     return map;
   }, [snapshot]);
 
+  function handleTabKeyDown(
+    e: KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) {
+    let nextIndex: number | null = null;
+    if (e.key === "ArrowRight") {
+      nextIndex = (index + 1) % DOMAIN_TABS.length;
+    } else if (e.key === "ArrowLeft") {
+      nextIndex = (index - 1 + DOMAIN_TABS.length) % DOMAIN_TABS.length;
+    } else if (e.key === "Home") {
+      nextIndex = 0;
+    } else if (e.key === "End") {
+      nextIndex = DOMAIN_TABS.length - 1;
+    }
+
+    if (nextIndex !== null) {
+      e.preventDefault();
+      const nextTab = DOMAIN_TABS[nextIndex];
+      if (nextTab) {
+        setActiveTab(nextTab.id);
+        tabRefs.current[nextTab.id]?.focus();
+      }
+    }
+  }
+
   async function handleBootstrapWorkspace() {
     await callApi({
       actionName: "Workspace Bootstrap",
@@ -607,6 +823,7 @@ export function Slice1Workbench() {
 
   async function handleSwitchActor() {
     if (!selectedActorId) return;
+    setClientValidationHint(null);
     await callApi({
       actionName: "Persona Switch",
       endpoint: "/api/v1/session/actor",
@@ -631,7 +848,6 @@ export function Slice1Workbench() {
 
     setClientValidationHint(null);
     const bypassClient = Boolean(snapshot?.qaFaultConfig?.bypassClientValidation);
-
     const requiresNull =
       telemetryQuality === "ABSENT" || telemetryQuality === "INVALID";
     const parsedValue = requiresNull ? null : telemetryValue.trim();
@@ -767,173 +983,33 @@ export function Slice1Workbench() {
     });
   }
 
-  if (initializing) {
-    return (
-      <section className="rounded-lg border border-border bg-surface p-6">
-        <p className="font-mono text-sm text-ink-secondary">
-          Loading workspace session state...
+  const workspaceHeader = (
+    <header className="border-b border-border bg-surface">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
+        <div className="flex items-center gap-3">
+          {onBackToLanding ? (
+            <button
+              type="button"
+              data-testid="back-to-landing-btn"
+              onClick={onBackToLanding}
+              className="text-left text-sm font-semibold tracking-tight text-ink-primary transition-colors hover:text-brand-primary sm:text-base"
+              title="Return to Hesperia entry screen"
+            >
+              HESPERIA ENERGY &amp; TRADING
+            </button>
+          ) : (
+            <span className="text-sm font-semibold tracking-tight text-ink-primary sm:text-base">
+              HESPERIA ENERGY &amp; TRADING
+            </span>
+          )}
+        </div>
+
+        <p className="text-xs text-ink-secondary">
+          Simulated environment. All assets, counterparties, operations and
+          financial values are fictional.
         </p>
-      </section>
-    );
-  }
 
-  if (!snapshot) {
-    return (
-      <section className="rounded-lg border border-border bg-surface p-6">
-        <div className="max-w-2xl space-y-3">
-          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-brand-primary">
-            Vertical Slices 1–5 — Full Enterprise Workbench
-          </p>
-          <h2 className="text-xl font-semibold text-ink-primary">
-            Initialize Isolated Visitor Workspace
-          </h2>
-          <p className="text-sm leading-relaxed text-ink-secondary">
-            Each visitor receives an isolated PostgreSQL workspace seeded with
-            a deterministic 12-month telemetry baseline, role-based fictional
-            personnel, critical assets, oil storage &amp; thermal VCF, natural
-            gas, power generation, preventive schedules, commercial trading,
-            double-entry finance, supply chain, governance, exploratory mode,
-            and real-data BI reporting.
-          </p>
-          <div className="pt-2">
-            <button
-              type="button"
-              data-testid="bootstrap-workspace-btn"
-              onClick={handleBootstrapWorkspace}
-              disabled={busyAction !== null}
-              className="rounded-md bg-brand-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {busyAction === "Workspace Bootstrap"
-                ? "Provisioning Workspace..."
-                : "Initialize Isolated Workspace"}
-            </button>
-          </div>
-          {feedback && feedback.kind === "error" ? (
-            <p
-              role="alert"
-              className="rounded-md border border-semantic-danger/30 bg-red-50 px-3 py-2 text-sm text-semantic-danger"
-            >
-              HTTP {feedback.httpStatus} ({feedback.code}): {feedback.message}
-            </p>
-          ) : null}
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      {feedback ? (
-        <div
-          role={feedback.kind === "error" ? "alert" : "status"}
-          aria-live="polite"
-          data-testid="api-feedback-banner"
-          className={`rounded-lg border px-4 py-3 text-sm ${
-            feedback.kind === "ok"
-              ? "border-semantic-ok/30 bg-emerald-50 text-ink-primary"
-              : "border-semantic-danger/40 bg-red-50 text-semantic-danger"
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded border border-current/20 px-1.5 py-0.5 font-mono text-xs font-semibold">
-                HTTP {feedback.httpStatus} · {feedback.code}
-              </span>
-              <span className="font-mono text-xs text-ink-secondary">
-                {feedback.endpoint}
-              </span>
-              {feedback.qaInjectedFault ? (
-                <span className="rounded border border-semantic-warn/40 bg-amber-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-semantic-warn">
-                  X-Hesperia-QA-Injected: true
-                </span>
-              ) : null}
-            </div>
-            <span className="font-mono text-xs text-ink-muted">
-              corr: {feedback.correlationId}
-            </span>
-          </div>
-          <p className="mt-1.5 font-medium">{feedback.message}</p>
-        </div>
-      ) : null}
-
-      <section className="rounded-lg border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
-          <div className="space-y-1">
-            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-brand-primary">
-              Isolated Workspace Context
-            </p>
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-              <span
-                className="font-mono text-ink-primary"
-                data-testid="workspace-id-label"
-              >
-                WS: {snapshot.workspace.id.slice(0, 8)}…
-              </span>
-              <span
-                className="rounded border border-border bg-surface-muted px-2 py-0.5 font-mono text-xs font-semibold text-ink-primary"
-                data-testid="reset-epoch-badge"
-              >
-                Epoch #{snapshot.workspace.resetEpoch}
-              </span>
-              <span className="font-mono text-xs text-ink-secondary">
-                Simulated Clock: {formatUtc(snapshot.workspace.simulatedNow)}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
-              <label
-                htmlFor="actor-switcher"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Active Persona (RBAC &amp; SoD)
-              </label>
-              <select
-                id="actor-switcher"
-                data-testid="actor-select"
-                value={selectedActorId}
-                onChange={(e) => setSelectedActorId(e.target.value)}
-                className="mt-1 rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-ink-primary"
-              >
-                {snapshot.actors.map((actor) => (
-                  <option key={actor.id} value={actor.id}>
-                    {actor.employeeCode} · {actor.displayName} (
-                    {actor.role?.code ?? "NO_ROLE"})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              type="button"
-              data-testid="switch-actor-btn"
-              onClick={handleSwitchActor}
-              disabled={
-                busyAction !== null ||
-                selectedActorId === snapshot.activeSession.activeActorId
-              }
-              className="rounded-md bg-brand-primary px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Switch Persona
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs font-medium uppercase text-ink-muted">
-              Active Permissions:
-            </span>
-            {snapshot.activeSession.permissions.map((perm) => (
-              <span
-                key={perm}
-                className="rounded border border-border bg-surface-muted px-2 py-0.5 font-mono text-xs text-ink-secondary"
-              >
-                {perm}
-              </span>
-            ))}
-          </div>
-
+        {snapshot ? (
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="reset-reason-input" className="sr-only">
               Reset reason
@@ -944,914 +1020,1259 @@ export function Slice1Workbench() {
               value={resetReason}
               onChange={(e) => setResetReason(e.target.value)}
               placeholder="Reset reason"
-              className="w-56 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-ink-primary"
+              className="w-44 rounded-md border border-border bg-canvas px-2.5 py-1 text-xs text-ink-primary sm:w-52"
             />
             <button
               type="button"
               data-testid="reset-workspace-btn"
               onClick={handleResetWorkspace}
               disabled={busyAction !== null}
-              className="rounded-md border border-semantic-danger/40 bg-surface px-3 py-1.5 text-xs font-semibold text-semantic-danger transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-md border border-semantic-danger/40 bg-surface px-3 py-1 text-xs font-semibold text-semantic-danger transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Reset Baseline (Admin Only)
             </button>
           </div>
-        </div>
-      </section>
-
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="font-mono text-xs uppercase text-ink-muted">
-                {primaryAsset?.code ?? "ASSET"} ·{" "}
-                {primaryFacility?.code ?? "FACILITY"}
-              </p>
-              <h2 className="mt-0.5 text-base font-semibold text-ink-primary">
-                {primaryAsset?.name ?? "Critical Asset"}
-              </h2>
-            </div>
-            {primaryAsset ? (
-              <span
-                data-testid="asset-status-badge"
-                className={`rounded border px-2 py-0.5 font-mono text-xs font-semibold ${badgeClassForTone(
-                  toneForAssetStatus(primaryAsset.operationalStatus)
-                )}`}
-              >
-                {primaryAsset.operationalStatus}
-              </span>
-            ) : null}
+        ) : (
+          <div className="font-mono text-xs text-ink-muted">
+            Enterprise Workspace
           </div>
+        )}
+      </div>
+    </header>
+  );
 
-          <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3 text-sm">
-            <div>
-              <dt className="text-xs uppercase text-ink-muted">Availability</dt>
-              <dd
-                className="mt-0.5 font-mono text-base font-semibold tabular-nums text-ink-primary"
-                data-testid="asset-availability-pct"
-              >
-                {primaryAsset ? `${primaryAsset.availabilityPct}%` : "—"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs uppercase text-ink-muted">Criticality</dt>
-              <dd className="mt-0.5 font-mono text-sm font-semibold text-ink-primary">
-                {primaryAsset?.criticality ?? "—"}
-              </dd>
-            </div>
-          </dl>
-        </div>
+  if (initializing) {
+    return (
+      <>
+        {workspaceHeader}
+        <main
+          id="main-content"
+          className="mx-auto w-full max-w-6xl flex-1 px-6 py-8"
+        >
+          <section className="rounded-lg border border-border bg-surface p-6">
+            <p className="font-mono text-sm text-ink-secondary">
+              Loading workspace session state...
+            </p>
+          </section>
+        </main>
+      </>
+    );
+  }
 
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="font-mono text-xs uppercase text-ink-muted">
-                SCADA 4-State Alarm ({primaryPoint?.tag ?? "TAG"})
+  if (!snapshot) {
+    return (
+      <>
+        {workspaceHeader}
+        <main
+          id="main-content"
+          className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-6 py-8"
+        >
+          <section className="rounded-lg border border-border bg-surface p-6">
+            <div className="max-w-2xl space-y-3">
+              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-brand-primary">
+                Isolated Enterprise Workspace
               </p>
-              <h2 className="mt-0.5 text-base font-semibold text-ink-primary">
-                {latestAlarm ? latestAlarm.severity : "No Active Alarms"}
-              </h2>
-            </div>
-            {latestAlarm ? (
-              <span
-                data-testid="alarm-state-badge"
-                className={`rounded border px-2 py-0.5 font-mono text-xs font-semibold ${badgeClassForTone(
-                  toneForAlarmState(latestAlarm.state)
-                )}`}
-              >
-                {latestAlarm.state}
-              </span>
-            ) : (
-              <span
-                data-testid="alarm-state-badge"
-                className={`rounded border px-2 py-0.5 font-mono text-xs font-semibold ${badgeClassForTone(
-                  "ok"
-                )}`}
-              >
-                NORMAL
-              </span>
-            )}
-          </div>
-
-          {latestAlarm ? (
-            <div className="mt-3 space-y-3 border-t border-border pt-3">
-              <p className="text-xs text-ink-secondary">{latestAlarm.message}</p>
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-ink-muted">
-                <span>v{latestAlarm.version}</span>
-                <span>Reactivations: {latestAlarm.reactivationCount}</span>
+              <h1 className="text-xl font-semibold text-ink-primary">
+                Initialize Isolated Visitor Workspace
+              </h1>
+              <p className="text-sm leading-relaxed text-ink-secondary">
+                Each visitor receives an isolated PostgreSQL workspace seeded
+                with a deterministic 12-month telemetry baseline, role-based
+                fictional personnel, critical assets, oil storage &amp; thermal
+                VCF, natural gas, power generation, preventive schedules,
+                commercial trading, double-entry finance, supply chain,
+                governance, exploratory mode, and real-data BI reporting.
+              </p>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  data-testid="bootstrap-workspace-btn"
+                  onClick={handleBootstrapWorkspace}
+                  disabled={busyAction !== null}
+                  className="rounded-md bg-brand-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {busyAction === "Workspace Bootstrap"
+                    ? "Provisioning Workspace..."
+                    : "Initialize Isolated Workspace"}
+                </button>
               </div>
+              {feedback && feedback.kind === "error" ? (
+                <p
+                  role="alert"
+                  className="rounded-md border border-semantic-danger/30 bg-red-50 px-3 py-2 text-sm text-semantic-danger"
+                >
+                  HTTP {feedback.httpStatus} ({feedback.code}):{" "}
+                  {feedback.message}
+                </p>
+              ) : null}
+            </div>
+          </section>
+          <HealthCheckBadge />
+        </main>
+      </>
+    );
+  }
+
+  const activeActorName =
+    activeActor?.displayName ?? snapshot.activeSession.activeActorCode;
+  const activeRoleLabel =
+    activeActor?.role?.name ?? snapshot.activeSession.activeRoleCode;
+
+  return (
+    <>
+      {workspaceHeader}
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-6 py-6"
+      >
+        {/* Transversal API Feedback Banner */}
+        {feedback ? (
+          <div
+            role={feedback.kind === "error" ? "alert" : "status"}
+            aria-live="polite"
+            data-testid="api-feedback-banner"
+            className={`rounded-lg border px-4 py-3 text-sm ${
+              feedback.kind === "ok"
+                ? "border-semantic-ok/30 bg-emerald-50 text-ink-primary"
+                : "border-semantic-danger/40 bg-red-50 text-semantic-danger"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="alarm-note-input" className="sr-only">
-                  Alarm operator note
-                </label>
-                <input
-                  id="alarm-note-input"
-                  type="text"
-                  value={alarmNote}
-                  onChange={(e) => setAlarmNote(e.target.value)}
-                  placeholder="Optional operator note"
-                  className="min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 py-1 text-xs text-ink-primary"
-                />
+                <span className="rounded border border-current/20 px-1.5 py-0.5 font-mono text-xs font-semibold">
+                  HTTP {feedback.httpStatus} · {feedback.code}
+                </span>
+                <span className="font-mono text-xs text-ink-secondary">
+                  {feedback.endpoint}
+                </span>
+                {feedback.qaInjectedFault ? (
+                  <span className="rounded border border-semantic-warn/40 bg-amber-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-semantic-warn">
+                    X-Hesperia-QA-Injected: true
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs text-ink-muted">
+                  corr: {feedback.correlationId}
+                </span>
                 <button
                   type="button"
-                  data-testid="alarm-ack-btn"
-                  onClick={() => handleAlarmTransition("ACKNOWLEDGE")}
-                  disabled={busyAction !== null}
-                  className="rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
+                  data-testid="dismiss-feedback-btn"
+                  aria-label="Dismiss notification"
+                  onClick={() => setFeedback(null)}
+                  className="rounded px-1.5 py-0.5 font-mono text-xs font-semibold text-ink-secondary hover:bg-black/5 hover:text-ink-primary"
                 >
-                  Acknowledge
-                </button>
-                <button
-                  type="button"
-                  data-testid="alarm-clear-btn"
-                  onClick={() => handleAlarmTransition("CLEAR")}
-                  disabled={busyAction !== null}
-                  className="rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
-                >
-                  Clear
+                  ×
                 </button>
               </div>
             </div>
-          ) : (
-            <p className="mt-4 border-t border-border pt-3 text-xs text-ink-muted">
-              Record an out-of-range telemetry value to trigger{" "}
-              <code className="font-mono">ACTIVE_UNACK</code>.
-            </p>
-          )}
-        </div>
-
-        <div className="rounded-lg border border-border bg-surface p-5">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="font-mono text-xs uppercase text-ink-muted">
-                {primaryOilUnit?.code ?? "OIL UNIT"} · Ref{" "}
-                {primaryOilUnit?.referenceTempC ?? "15.00"} °C
-              </p>
-              <h2 className="mt-0.5 text-base font-semibold text-ink-primary">
-                {primaryOilUnit?.name ?? "Oil Production Unit"}
-              </h2>
-            </div>
+            <p className="mt-1.5 font-medium">{feedback.message}</p>
           </div>
+        ) : null}
 
-          <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-3">
-            <div>
-              <dt className="text-[11px] font-medium uppercase text-ink-muted">
-                Nominal
-              </dt>
-              <dd
-                className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink-primary"
-                data-testid="oil-nominal-bpd"
-              >
-                {primaryOilUnit
-                  ? formatBpd(primaryOilUnit.nominalCapacityBpd)
-                  : "—"}
-              </dd>
-              <dd className="font-mono text-[11px] text-ink-muted">bpd</dd>
-            </div>
-            <div>
-              <dt className="text-[11px] font-medium uppercase text-ink-muted">
-                Available
-              </dt>
-              <dd
-                className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
-                  primaryOilUnit &&
-                  primaryOilUnit.availableCapacityBpd !==
-                    primaryOilUnit.nominalCapacityBpd
-                    ? "text-semantic-danger"
-                    : "text-semantic-ok"
-                }`}
-                data-testid="oil-available-bpd"
-              >
-                {primaryOilUnit
-                  ? formatBpd(primaryOilUnit.availableCapacityBpd)
-                  : "—"}
-              </dd>
-              <dd className="font-mono text-[11px] text-ink-muted">bpd</dd>
-            </div>
-            <div>
-              <dt className="text-[11px] font-medium uppercase text-ink-muted">
-                Realized
-              </dt>
-              <dd
-                className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink-primary"
-                data-testid="oil-realized-bpd"
-              >
-                {primaryOilUnit
-                  ? formatBpd(primaryOilUnit.realizedProductionBpd)
-                  : "—"}
-              </dd>
-              <dd className="font-mono text-[11px] text-ink-muted">bpd</dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <form
-          onSubmit={handleRecordTelemetry}
-          className="rounded-lg border border-border bg-surface p-5 lg:col-span-5"
+        {/* Active Professional / Persona Strip (above Domain Tabs) */}
+        <section
+          aria-label="Active Professional and Workspace Context"
+          className="rounded-lg border border-border bg-surface px-5 py-4"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
-              Record Telemetry ({primaryPoint?.tag ?? "TAG"})
-            </h2>
-            {snapshot.qaFaultConfig?.bypassClientValidation ? (
-              <span className="rounded border border-semantic-warn/40 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-semantic-warn">
-                Client Validation Bypassed
-              </span>
-            ) : null}
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">
-            Normal band: {primaryPoint?.minNormal} – {primaryPoint?.maxNormal}{" "}
-            {primaryPoint?.unit} · Critical &ge;{" "}
-            {primaryPoint?.criticalThreshold} {primaryPoint?.unit}
-          </p>
-
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="telemetry-value-input"
-                className="block text-xs font-medium text-ink-secondary"
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div
+                data-testid="persona-avatar"
+                aria-hidden="true"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-brand-primary/30 bg-sky-50 font-mono text-sm font-semibold text-brand-primary"
               >
-                Reading Value
-              </label>
-              <input
-                id="telemetry-value-input"
-                data-testid="telemetry-value-input"
-                type="text"
-                value={telemetryValue}
-                onChange={(e) => setTelemetryValue(e.target.value)}
-                disabled={
-                  telemetryQuality === "ABSENT" ||
-                  telemetryQuality === "INVALID"
-                }
-                className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm text-ink-primary disabled:bg-surface-muted disabled:text-ink-muted"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="telemetry-unit-input"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Unit
-              </label>
-              <input
-                id="telemetry-unit-input"
-                data-testid="telemetry-unit-input"
-                type="text"
-                value={telemetryUnit}
-                onChange={(e) => setTelemetryUnit(e.target.value)}
-                className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm text-ink-primary"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="telemetry-quality-select"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Reading Quality
-              </label>
-              <select
-                id="telemetry-quality-select"
-                data-testid="telemetry-quality-select"
-                value={telemetryQuality}
-                onChange={(e) =>
-                  setTelemetryQuality(
-                    e.target.value as
-                      | "NORMAL"
-                      | "ABNORMAL"
-                      | "ABSENT"
-                      | "DEGRADED"
-                      | "INVALID"
-                  )
-                }
-                className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm text-ink-primary"
-              >
-                <option value="NORMAL">NORMAL</option>
-                <option value="ABNORMAL">ABNORMAL</option>
-                <option value="ABSENT">ABSENT (null)</option>
-                <option value="DEGRADED">DEGRADED</option>
-                <option value="INVALID">INVALID (null)</option>
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="telemetry-source-input"
-                className="block text-xs font-medium text-ink-secondary"
-              >
-                Source Reference
-              </label>
-              <input
-                id="telemetry-source-input"
-                type="text"
-                value={telemetrySourceRef}
-                onChange={(e) => setTelemetrySourceRef(e.target.value)}
-                className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm text-ink-primary"
-              />
-            </div>
-          </div>
-
-          {clientValidationHint ? (
-            <p
-              role="alert"
-              className="mt-3 rounded border border-semantic-warn/40 bg-amber-50 px-3 py-2 text-xs text-semantic-warn"
-            >
-              {clientValidationHint}
-            </p>
-          ) : null}
-
-          <div className="mt-4">
-            <button
-              type="submit"
-              data-testid="submit-telemetry-btn"
-              disabled={busyAction !== null}
-              className="rounded-md bg-brand-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
-            >
-              {busyAction === "Record Telemetry Reading"
-                ? "Recording..."
-                : "Submit Reading"}
-            </button>
-          </div>
-        </form>
-
-        <div className="rounded-lg border border-border bg-surface p-5 lg:col-span-7">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
-              Telemetry Ledger (12-Month Baseline &amp; Live Readings)
-            </h2>
-            <span className="font-mono text-xs text-ink-muted">
-              {snapshot.telemetryReadings.length} shown
-            </span>
-          </div>
-
-          <div className="mt-3 max-h-64 overflow-auto rounded border border-border">
-            <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-surface-muted text-ink-secondary">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Simulated At</th>
-                  <th className="px-3 py-2 font-medium">Value</th>
-                  <th className="px-3 py-2 font-medium">Quality</th>
-                  <th className="px-3 py-2 font-medium">Source</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border font-mono">
-                {snapshot.telemetryReadings.map((r) => (
-                  <tr key={r.id}>
-                    <td className="whitespace-nowrap px-3 py-1.5 text-ink-secondary">
-                      {formatUtc(r.simulatedAt)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-1.5 tabular-nums text-ink-primary">
-                      {r.value !== null ? `${r.value} ${r.unit}` : `null (${r.unit})`}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-1.5">
-                      <span
-                        className={`rounded border px-1.5 py-0.5 text-[11px] ${badgeClassForTone(
-                          r.quality === "NORMAL"
-                            ? "ok"
-                            : r.quality === "ABNORMAL"
-                              ? "danger"
-                              : "warn"
-                        )}`}
-                      >
-                        {r.quality}
-                      </span>
-                    </td>
-                    <td className="px-3 py-1.5 text-ink-muted">{r.sourceRef}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-lg border border-border bg-surface p-5 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
-              Maintenance Work Orders &amp; Causal Capacity Impact
-            </h2>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              Server enforces Separation of Duties (requester &ne; approver)
-              and criticality authority before execution reduces{" "}
-              <code className="font-mono">OPU-NORTE-01</code> available capacity.
-            </p>
-          </div>
-        </div>
-
-        <form
-          onSubmit={handleCreateWorkOrder}
-          className="grid grid-cols-1 gap-3 rounded-md border border-border bg-surface-muted/50 p-4 md:grid-cols-12"
-        >
-          <div className="md:col-span-4">
-            <label
-              htmlFor="wo-title-input"
-              className="block text-xs font-medium text-ink-secondary"
-            >
-              Work Order Title
-            </label>
-            <input
-              id="wo-title-input"
-              data-testid="wo-title-input"
-              type="text"
-              value={woTitle}
-              onChange={(e) => setWoTitle(e.target.value)}
-              className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-ink-primary"
-            />
-          </div>
-
-          <div className="md:col-span-4">
-            <label
-              htmlFor="wo-desc-input"
-              className="block text-xs font-medium text-ink-secondary"
-            >
-              Scope / Description
-            </label>
-            <input
-              id="wo-desc-input"
-              type="text"
-              value={woDescription}
-              onChange={(e) => setWoDescription(e.target.value)}
-              className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-ink-primary"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label
-              htmlFor="wo-priority-select"
-              className="block text-xs font-medium text-ink-secondary"
-            >
-              Priority
-            </label>
-            <select
-              id="wo-priority-select"
-              data-testid="wo-priority-select"
-              value={woPriority}
-              onChange={(e) =>
-                setWoPriority(
-                  e.target.value as "LOW" | "MEDIUM" | "HIGH" | "CRITICAL"
-                )
-              }
-              className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm text-ink-primary"
-            >
-              <option value="LOW">LOW</option>
-              <option value="MEDIUM">MEDIUM</option>
-              <option value="HIGH">HIGH</option>
-              <option value="CRITICAL">CRITICAL</option>
-            </select>
-          </div>
-
-          <div className="md:col-span-2">
-            <label
-              htmlFor="wo-impact-input"
-              className="block text-xs font-medium text-ink-secondary"
-            >
-              Capacity Impact (%)
-            </label>
-            <input
-              id="wo-impact-input"
-              data-testid="wo-impact-input"
-              type="text"
-              value={woCapacityImpactPct}
-              onChange={(e) => setWoCapacityImpactPct(e.target.value)}
-              className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm tabular-nums text-ink-primary"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-12">
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="wo-reject-reason"
-                className="text-xs font-medium text-ink-secondary"
-              >
-                Rejection Reason (if rejecting):
-              </label>
-              <input
-                id="wo-reject-reason"
-                type="text"
-                value={woRejectionReason}
-                onChange={(e) => setWoRejectionReason(e.target.value)}
-                className="w-72 rounded-md border border-border bg-surface px-2.5 py-1 text-xs text-ink-primary"
-              />
-            </div>
-            <button
-              type="submit"
-              data-testid="create-wo-btn"
-              disabled={busyAction !== null}
-              className="rounded-md bg-brand-primary px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
-            >
-              Create Work Order
-            </button>
-          </div>
-        </form>
-
-        <div className="overflow-x-auto rounded border border-border">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-surface-muted text-ink-secondary">
-              <tr>
-                <th className="px-3 py-2 font-medium">Order</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 font-medium">Priority</th>
-                <th className="px-3 py-2 font-medium">Impact</th>
-                <th className="px-3 py-2 font-medium">Requester / Approver</th>
-                <th className="px-3 py-2 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {snapshot.workOrders.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="px-3 py-4 text-center text-ink-muted"
+                {getInitials(activeActorName)}
+              </div>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    data-testid="persona-display-name"
+                    className="text-sm font-semibold text-ink-primary"
                   >
-                    No work orders created in this epoch yet.
-                  </td>
-                </tr>
-              ) : (
-                snapshot.workOrders.map((wo) => (
-                  <tr key={wo.id} data-testid={`wo-row-${wo.orderNumber}`}>
-                    <td className="px-3 py-2">
-                      <div className="font-mono font-semibold text-ink-primary">
-                        {wo.orderNumber} (v{wo.version}) · {wo.orderType}
-                      </div>
-                      <div className="text-ink-secondary">{wo.title}</div>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2">
-                      <span
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${badgeClassForTone(
-                          toneForWorkOrderStatus(wo.status)
-                        )}`}
-                      >
-                        {wo.status}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 font-mono text-ink-primary">
-                      {wo.priority}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-ink-primary">
-                      {wo.capacityImpactPct}%
-                    </td>
-                    <td className="px-3 py-2 font-mono text-ink-secondary">
-                      <div>
-                        Req: {actorLabelMap.get(wo.requesterActorId) ?? wo.requesterActorId}
-                      </div>
-                      <div>
-                        App:{" "}
-                        {wo.approverActorId
-                          ? actorLabelMap.get(wo.approverActorId) ??
-                            wo.approverActorId
-                          : "—"}
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2">
-                      <div className="flex flex-wrap gap-1.5">
-                        {wo.status === "PENDING_APPROVAL" ? (
-                          <>
-                            <button
-                              type="button"
-                              data-testid="wo-approve-btn"
-                              onClick={() =>
-                                handleReviewWorkOrder(wo, "APPROVE")
-                              }
-                              disabled={busyAction !== null}
-                              className="rounded border border-semantic-ok/40 bg-emerald-50 px-2 py-1 font-medium text-semantic-ok hover:bg-emerald-100 disabled:opacity-50"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              type="button"
-                              data-testid="wo-reject-btn"
-                              onClick={() =>
-                                handleReviewWorkOrder(wo, "REJECT")
-                              }
-                              disabled={busyAction !== null}
-                              className="rounded border border-semantic-danger/40 bg-red-50 px-2 py-1 font-medium text-semantic-danger hover:bg-red-100 disabled:opacity-50"
-                            >
-                              Reject
-                            </button>
-                          </>
-                        ) : null}
-                        {wo.status === "APPROVED" ? (
-                          <button
-                            type="button"
-                            data-testid="wo-execute-btn"
-                            onClick={() => handleExecuteWorkOrder(wo)}
-                            disabled={busyAction !== null}
-                            className="rounded bg-brand-primary px-2.5 py-1 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
-                          >
-                            Execute
-                          </button>
-                        ) : null}
-                        {wo.status === "IN_EXECUTION" ? (
-                          <button
-                            type="button"
-                            data-testid="wo-complete-btn"
-                            onClick={() => handleCompleteWorkOrder(wo)}
-                            disabled={busyAction !== null}
-                            className="rounded border border-semantic-ok/40 bg-emerald-50 px-2.5 py-1 font-medium text-semantic-ok hover:bg-emerald-100 disabled:opacity-50"
-                          >
-                            Complete
-                          </button>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    {activeActorName}
+                  </span>
+                  <span
+                    data-testid="persona-role-badge"
+                    className="rounded border border-brand-primary/30 bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-primary"
+                  >
+                    {activeRoleLabel}
+                  </span>
+                  <span className="font-mono text-xs text-ink-muted">
+                    {snapshot.activeSession.activeActorCode}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-ink-secondary">
+                  <span data-testid="workspace-id-label">
+                    WS: {snapshot.workspace.id.slice(0, 8)}…
+                  </span>
+                  <span
+                    data-testid="reset-epoch-badge"
+                    className="rounded border border-border bg-surface-muted px-1.5 py-0.5 font-semibold text-ink-primary"
+                  >
+                    Epoch #{snapshot.workspace.resetEpoch}
+                  </span>
+                  <span>
+                    Clock: {formatUtc(snapshot.workspace.simulatedNow)}
+                  </span>
+                </div>
+              </div>
+            </div>
 
-        {snapshot.availabilityEvents.length > 0 ? (
-          <div className="rounded border border-border p-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">
-              Asset Availability Events
-            </h3>
-            <div className="mt-2 flex flex-wrap gap-2 font-mono text-xs">
-              {snapshot.availabilityEvents.map((ev) => (
-                <span
-                  key={ev.id}
-                  className={`rounded border px-2 py-1 ${badgeClassForTone(
-                    ev.isActive ? "danger" : "neutral"
-                  )}`}
+            <div className="flex flex-wrap items-end gap-2.5">
+              <div>
+                <label
+                  htmlFor="actor-switcher"
+                  className="block text-[11px] font-medium uppercase tracking-wide text-ink-muted"
                 >
-                  {ev.availabilityKind} · -{ev.capacityReductionPct}% ·{" "}
-                  {ev.isActive ? "ACTIVE" : "CLOSED"}
+                  Active Persona
+                </label>
+                <select
+                  id="actor-switcher"
+                  data-testid="actor-select"
+                  value={selectedActorId}
+                  onChange={(e) => setSelectedActorId(e.target.value)}
+                  className="mt-1 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink-primary"
+                >
+                  {snapshot.actors.map((actor) => (
+                    <option key={actor.id} value={actor.id}>
+                      {actor.employeeCode} · {actor.displayName} (
+                      {actor.role?.code ?? "NO_ROLE"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                data-testid="switch-actor-btn"
+                onClick={handleSwitchActor}
+                disabled={
+                  busyAction !== null ||
+                  selectedActorId === snapshot.activeSession.activeActorId
+                }
+                className="rounded-md bg-brand-primary px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Switch Persona
+              </button>
+            </div>
+          </div>
+
+          <details className="mt-3 border-t border-border pt-2.5">
+            <summary className="cursor-pointer select-none text-xs font-medium text-ink-secondary hover:text-ink-primary">
+              Active Session Permissions (
+              {snapshot.activeSession.permissions.length})
+            </summary>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {snapshot.activeSession.permissions.map((perm) => (
+                <span
+                  key={perm}
+                  className="rounded border border-border bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-ink-secondary"
+                >
+                  {perm}
                 </span>
               ))}
             </div>
-          </div>
-        ) : null}
-      </section>
+          </details>
+        </section>
 
-      <Slice2DomainsPanel
-        workspace={snapshot.workspace}
-        facilities={snapshot.facilities}
-        assets={snapshot.assets}
-        oilTanks={snapshot.oilTanks}
-        oilMovements={snapshot.oilMovements}
-        gasStreams={snapshot.gasStreams}
-        gasMovements={snapshot.gasMovements}
-        powerUnits={snapshot.powerUnits}
-        powerGenerationRecords={snapshot.powerGenerationRecords}
-        powerReservations={snapshot.powerReservations}
-        inspections={snapshot.inspections}
-        preventivePlans={snapshot.preventivePlans}
-        temporalEvents={snapshot.temporalEvents}
-        busyAction={busyAction}
-        onExecuteCommand={callApi}
-      />
-
-      <Slice3TradingPanel
-        workspace={snapshot.workspace}
-        counterparties={snapshot.counterparties}
-        marketIndices={snapshot.marketIndices}
-        contracts={snapshot.contracts}
-        trades={snapshot.trades}
-        schedules={snapshot.schedules}
-        oilTanks={snapshot.oilTanks}
-        gasStreams={snapshot.gasStreams}
-        powerUnits={snapshot.powerUnits}
-        busyAction={busyAction}
-        onExecuteCommand={callApi}
-      />
-
-      <Slice4FinancePanel
-        workspace={snapshot.workspace}
-        schedules={snapshot.schedules}
-        fxRates={snapshot.fxRates}
-        chartOfAccounts={snapshot.chartOfAccounts}
-        costCenters={snapshot.costCenters}
-        budgets={snapshot.budgets}
-        settlements={snapshot.settlements}
-        invoices={snapshot.invoices}
-        payments={snapshot.payments}
-        journalEntries={snapshot.journalEntries}
-        journalLines={snapshot.journalLines}
-        busyAction={busyAction}
-        onExecuteCommand={callApi}
-      />
-
-      <Slice5EnterprisePanel
-        workspace={snapshot.workspace}
-        facilities={snapshot.facilities}
-        assets={snapshot.assets}
-        costCenters={snapshot.costCenters}
-        suppliers={snapshot.suppliers}
-        spareParts={snapshot.spareParts}
-        purchaseRequisitions={snapshot.purchaseRequisitions}
-        purchaseOrders={snapshot.purchaseOrders}
-        goodsReceipts={snapshot.goodsReceipts}
-        riskAssessments={snapshot.riskAssessments}
-        hseIncidents={snapshot.hseIncidents}
-        complianceObligations={snapshot.complianceObligations}
-        documents={snapshot.documents}
-        documentVersions={snapshot.documentVersions}
-        qaExecutions={snapshot.qaExecutions}
-        busyAction={busyAction}
-        onExecuteCommand={callApi}
-      />
-
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-lg border border-border bg-surface p-5 lg:col-span-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
-              QA Lab Fault Controls
-            </h2>
-            <span className="rounded border border-border bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-ink-secondary">
-              Anti-Lockout Protected
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">
-            Requires <code className="font-mono">WORKSPACE_ADMIN</code> (
-            <code className="font-mono">ACT-ADM-01</code>).{" "}
-            <code className="font-mono">/api/v1/qa-lab/config</code> is exempt
-            from injected 429/500/504 faults.
-          </p>
-
-          <div className="mt-4 space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor="qa-http-status"
-                  className="block text-xs font-medium text-ink-secondary"
-                >
-                  Inject HTTP Fault
-                </label>
-                <select
-                  id="qa-http-status"
-                  data-testid="qa-http-status-select"
-                  value={qaHttpStatus}
-                  onChange={(e) => setQaHttpStatus(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-ink-primary"
-                >
-                  <option value="NONE">None (Disabled)</option>
-                  <option value="429">HTTP 429 (Rate Limit)</option>
-                  <option value="500">HTTP 500 (Server Fault)</option>
-                  <option value="504">HTTP 504 (Gateway Timeout)</option>
-                </select>
-              </div>
-              <div>
-                <label
-                  htmlFor="qa-route-pattern"
-                  className="block text-xs font-medium text-ink-secondary"
-                >
-                  Target Route Pattern
-                </label>
-                <input
-                  id="qa-route-pattern"
-                  data-testid="qa-route-pattern-input"
-                  type="text"
-                  value={qaRoutePattern}
-                  onChange={(e) => setQaRoutePattern(e.target.value)}
-                  placeholder="/api/v1/telemetry"
-                  className="mt-1 w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-ink-primary"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5 text-xs text-ink-primary">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={qaBypassClient}
-                  onChange={(e) => setQaBypassClient(e.target.checked)}
-                />
-                <span>Bypass Client Validation (server 422 remains active)</span>
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={qaDisableIdempotency}
-                  onChange={(e) => setQaDisableIdempotency(e.target.checked)}
-                />
-                <span>Disable Idempotency Protection (logged in audit)</span>
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={qaStaleBalance}
-                  onChange={(e) => setQaStaleBalance(e.target.checked)}
-                />
-                <span>Flag Stale State / Concurrency Simulation</span>
-              </label>
-            </div>
-
-            <div className="flex flex-wrap gap-2 pt-2">
-              <button
-                type="button"
-                data-testid="qa-apply-btn"
-                onClick={() => handleSaveQaLabConfig(false)}
-                disabled={busyAction !== null}
-                className="rounded-md bg-brand-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover disabled:opacity-50"
-              >
-                Apply QA Config
-              </button>
-              <button
-                type="button"
-                data-testid="qa-clear-btn"
-                onClick={() => handleSaveQaLabConfig(true)}
-                disabled={busyAction !== null}
-                className="rounded-md border border-border bg-surface-muted px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
-              >
-                Clear All Faults
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-lg border border-border bg-surface p-5 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
-              Dual Audit Trail (Append-Only)
-            </h2>
-            <div className="flex items-center gap-3 text-xs">
-              <label className="flex items-center gap-1.5 text-ink-secondary">
-                <input
-                  type="checkbox"
-                  checked={auditCurrentEpochOnly}
-                  onChange={(e) => {
-                    const next = e.target.checked;
-                    setAuditCurrentEpochOnly(next);
-                    void refreshAuditLogs(
-                      next ? snapshot.workspace.resetEpoch : undefined
-                    );
+        {/* Five Domain Tabs */}
+        <nav aria-label="Workspace domains" className="border-b border-border">
+          <div
+            role="tablist"
+            aria-label="Enterprise Workspace Domains"
+            className="flex items-center gap-1 overflow-x-auto pb-px"
+          >
+            {DOMAIN_TABS.map((tab, index) => {
+              const isSelected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
                   }}
-                />
-                <span>Current Epoch Only</span>
-              </label>
-              <button
-                type="button"
-                onClick={() =>
-                  void refreshAuditLogs(
-                    auditCurrentEpochOnly
-                      ? snapshot.workspace.resetEpoch
-                      : undefined
-                  )
-                }
-                className="rounded border border-border bg-surface-muted px-2.5 py-1 font-medium text-ink-primary hover:bg-border/40"
-              >
-                Refresh
-              </button>
-            </div>
+                  type="button"
+                  role="tab"
+                  id={`workspace-tab-${tab.id}`}
+                  data-testid={`tab-${tab.id}`}
+                  aria-selected={isSelected}
+                  aria-controls={`workspace-tabpanel-${tab.id}`}
+                  tabIndex={isSelected ? 0 : -1}
+                  onClick={() => setActiveTab(tab.id)}
+                  onKeyDown={(e) => handleTabKeyDown(e, index)}
+                  className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs font-medium transition-colors sm:text-sm ${
+                    isSelected
+                      ? "border-brand-primary bg-surface text-brand-primary"
+                      : "border-transparent text-ink-secondary hover:border-border hover:text-ink-primary"
+                  }`}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
+        </nav>
 
-          {auditStatusMessage ? (
-            <p className="mt-3 rounded border border-border bg-surface-muted px-3 py-2 text-xs text-ink-secondary">
-              {auditStatusMessage}
-            </p>
-          ) : (
-            <div className="mt-3 max-h-64 overflow-auto rounded border border-border">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-surface-muted text-ink-secondary">
-                  <tr>
-                    <th className="px-2.5 py-2 font-medium">#</th>
-                    <th className="px-2.5 py-2 font-medium">Epoch</th>
-                    <th className="px-2.5 py-2 font-medium">Action</th>
-                    <th className="px-2.5 py-2 font-medium">Outcome</th>
-                    <th className="px-2.5 py-2 font-medium">Reason / QA</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border font-mono">
-                  {auditEntries.map((entry) => (
-                    <tr key={entry.id}>
-                      <td className="px-2.5 py-1.5 tabular-nums text-ink-muted">
-                        {entry.seq}
-                      </td>
-                      <td className="px-2.5 py-1.5 tabular-nums text-ink-secondary">
-                        E{entry.resetEpoch}
-                      </td>
-                      <td className="px-2.5 py-1.5 text-ink-primary">
-                        {entry.action}
-                      </td>
-                      <td className="px-2.5 py-1.5">
+        {/* Active Tab Surface */}
+        <div
+          role="tabpanel"
+          id={`workspace-tabpanel-${activeTab}`}
+          aria-labelledby={`workspace-tab-${activeTab}`}
+          className="space-y-6"
+        >
+          {activeTab === "operations" ? (
+            <>
+              <section className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+                <div className="rounded-lg border border-border bg-surface p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-mono text-xs uppercase text-ink-muted">
+                        {primaryAsset?.code ?? "ASSET"} ·{" "}
+                        {primaryFacility?.code ?? "FACILITY"}
+                      </p>
+                      <h2 className="mt-0.5 text-base font-semibold text-ink-primary">
+                        {primaryAsset?.name ?? "Critical Asset"}
+                      </h2>
+                    </div>
+                    {primaryAsset ? (
+                      <span
+                        data-testid="asset-status-badge"
+                        className={`rounded border px-2 py-0.5 font-mono text-xs font-semibold ${badgeClassForTone(
+                          toneForAssetStatus(primaryAsset.operationalStatus)
+                        )}`}
+                      >
+                        {primaryAsset.operationalStatus}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-3 text-sm">
+                    <div>
+                      <dt className="text-xs uppercase text-ink-muted">
+                        Availability
+                      </dt>
+                      <dd
+                        className="mt-0.5 font-mono text-base font-semibold tabular-nums text-ink-primary"
+                        data-testid="asset-availability-pct"
+                      >
+                        {primaryAsset ? `${primaryAsset.availabilityPct}%` : "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs uppercase text-ink-muted">
+                        Criticality
+                      </dt>
+                      <dd className="mt-0.5 font-mono text-sm font-semibold text-ink-primary">
+                        {primaryAsset?.criticality ?? "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div className="rounded-lg border border-border bg-surface p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-mono text-xs uppercase text-ink-muted">
+                        SCADA 4-State Alarm ({primaryPoint?.tag ?? "TAG"})
+                      </p>
+                      <h2 className="mt-0.5 text-base font-semibold text-ink-primary">
+                        {latestAlarm ? latestAlarm.severity : "No Active Alarms"}
+                      </h2>
+                    </div>
+                    {latestAlarm ? (
+                      <span
+                        data-testid="alarm-state-badge"
+                        className={`rounded border px-2 py-0.5 font-mono text-xs font-semibold ${badgeClassForTone(
+                          toneForAlarmState(latestAlarm.state)
+                        )}`}
+                      >
+                        {latestAlarm.state}
+                      </span>
+                    ) : (
+                      <span
+                        data-testid="alarm-state-badge"
+                        className={`rounded border px-2 py-0.5 font-mono text-xs font-semibold ${badgeClassForTone(
+                          "ok"
+                        )}`}
+                      >
+                        NORMAL
+                      </span>
+                    )}
+                  </div>
+
+                  {latestAlarm ? (
+                    <div className="mt-3 space-y-3 border-t border-border pt-3">
+                      <p className="text-xs text-ink-secondary">
+                        {latestAlarm.message}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-ink-muted">
+                        <span>v{latestAlarm.version}</span>
+                        <span>
+                          Reactivations: {latestAlarm.reactivationCount}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label htmlFor="alarm-note-input" className="sr-only">
+                          Alarm operator note
+                        </label>
+                        <input
+                          id="alarm-note-input"
+                          type="text"
+                          value={alarmNote}
+                          onChange={(e) => setAlarmNote(e.target.value)}
+                          placeholder="Optional operator note"
+                          className="min-w-0 flex-1 rounded-md border border-border bg-surface px-2.5 py-1 text-xs text-ink-primary"
+                        />
+                        <button
+                          type="button"
+                          data-testid="alarm-ack-btn"
+                          onClick={() => handleAlarmTransition("ACKNOWLEDGE")}
+                          disabled={busyAction !== null}
+                          className="rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
+                        >
+                          Acknowledge
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="alarm-clear-btn"
+                          onClick={() => handleAlarmTransition("CLEAR")}
+                          disabled={busyAction !== null}
+                          className="rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-4 border-t border-border pt-3 text-xs text-ink-muted">
+                      Record an out-of-range telemetry value to trigger{" "}
+                      <code className="font-mono">ACTIVE_UNACK</code>.
+                    </p>
+                  )}
+                </div>
+
+                <div className="rounded-lg border border-border bg-surface p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-mono text-xs uppercase text-ink-muted">
+                        {primaryOilUnit?.code ?? "OIL UNIT"} · Ref{" "}
+                        {primaryOilUnit?.referenceTempC ?? "15.00"} °C
+                      </p>
+                      <h2 className="mt-0.5 text-base font-semibold text-ink-primary">
+                        {primaryOilUnit?.name ?? "Oil Production Unit"}
+                      </h2>
+                    </div>
+                  </div>
+
+                  <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-3">
+                    <div>
+                      <dt className="text-[11px] font-medium uppercase text-ink-muted">
+                        Nominal
+                      </dt>
+                      <dd
+                        className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink-primary"
+                        data-testid="oil-nominal-bpd"
+                      >
+                        {primaryOilUnit
+                          ? formatBpd(primaryOilUnit.nominalCapacityBpd)
+                          : "—"}
+                      </dd>
+                      <dd className="font-mono text-[11px] text-ink-muted">
+                        bpd
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-medium uppercase text-ink-muted">
+                        Available
+                      </dt>
+                      <dd
+                        className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
+                          primaryOilUnit &&
+                          primaryOilUnit.availableCapacityBpd !==
+                            primaryOilUnit.nominalCapacityBpd
+                            ? "text-semantic-danger"
+                            : "text-semantic-ok"
+                        }`}
+                        data-testid="oil-available-bpd"
+                      >
+                        {primaryOilUnit
+                          ? formatBpd(primaryOilUnit.availableCapacityBpd)
+                          : "—"}
+                      </dd>
+                      <dd className="font-mono text-[11px] text-ink-muted">
+                        bpd
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] font-medium uppercase text-ink-muted">
+                        Realized
+                      </dt>
+                      <dd
+                        className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-ink-primary"
+                        data-testid="oil-realized-bpd"
+                      >
+                        {primaryOilUnit
+                          ? formatBpd(primaryOilUnit.realizedProductionBpd)
+                          : "—"}
+                      </dd>
+                      <dd className="font-mono text-[11px] text-ink-muted">
+                        bpd
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              </section>
+
+              <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <form
+                  onSubmit={handleRecordTelemetry}
+                  className="rounded-lg border border-border bg-surface p-5 lg:col-span-5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
+                      Record Telemetry ({primaryPoint?.tag ?? "TAG"})
+                    </h2>
+                    {snapshot.qaFaultConfig?.bypassClientValidation ? (
+                      <span className="rounded border border-semantic-warn/40 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-semantic-warn">
+                        Client Validation Bypassed
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    Normal band: {primaryPoint?.minNormal} –{" "}
+                    {primaryPoint?.maxNormal} {primaryPoint?.unit} · Critical
+                    &ge; {primaryPoint?.criticalThreshold} {primaryPoint?.unit}
+                  </p>
+
+                  <div className="mt-4 grid grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="telemetry-value-input"
+                        className="block text-xs font-medium text-ink-secondary"
+                      >
+                        Reading Value
+                      </label>
+                      <input
+                        id="telemetry-value-input"
+                        data-testid="telemetry-value-input"
+                        type="text"
+                        value={telemetryValue}
+                        onChange={(e) => setTelemetryValue(e.target.value)}
+                        disabled={
+                          telemetryQuality === "ABSENT" ||
+                          telemetryQuality === "INVALID"
+                        }
+                        className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm text-ink-primary disabled:bg-surface-muted disabled:text-ink-muted"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="telemetry-unit-input"
+                        className="block text-xs font-medium text-ink-secondary"
+                      >
+                        Unit
+                      </label>
+                      <input
+                        id="telemetry-unit-input"
+                        data-testid="telemetry-unit-input"
+                        type="text"
+                        value={telemetryUnit}
+                        onChange={(e) => setTelemetryUnit(e.target.value)}
+                        className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm text-ink-primary"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="telemetry-quality-select"
+                        className="block text-xs font-medium text-ink-secondary"
+                      >
+                        Reading Quality
+                      </label>
+                      <select
+                        id="telemetry-quality-select"
+                        data-testid="telemetry-quality-select"
+                        value={telemetryQuality}
+                        onChange={(e) =>
+                          setTelemetryQuality(
+                            e.target.value as
+                              | "NORMAL"
+                              | "ABNORMAL"
+                              | "ABSENT"
+                              | "DEGRADED"
+                              | "INVALID"
+                          )
+                        }
+                        className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm text-ink-primary"
+                      >
+                        <option value="NORMAL">NORMAL</option>
+                        <option value="ABNORMAL">ABNORMAL</option>
+                        <option value="ABSENT">ABSENT (null)</option>
+                        <option value="DEGRADED">DEGRADED</option>
+                        <option value="INVALID">INVALID (null)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="telemetry-source-input"
+                        className="block text-xs font-medium text-ink-secondary"
+                      >
+                        Source Reference
+                      </label>
+                      <input
+                        id="telemetry-source-input"
+                        type="text"
+                        value={telemetrySourceRef}
+                        onChange={(e) => setTelemetrySourceRef(e.target.value)}
+                        className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm text-ink-primary"
+                      />
+                    </div>
+                  </div>
+
+                  {clientValidationHint ? (
+                    <p
+                      role="alert"
+                      className="mt-3 rounded border border-semantic-warn/40 bg-amber-50 px-3 py-2 text-xs text-semantic-warn"
+                    >
+                      {clientValidationHint}
+                    </p>
+                  ) : null}
+
+                  <div className="mt-4">
+                    <button
+                      type="submit"
+                      data-testid="submit-telemetry-btn"
+                      disabled={busyAction !== null}
+                      className="rounded-md bg-brand-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
+                    >
+                      {busyAction === "Record Telemetry Reading"
+                        ? "Recording..."
+                        : "Submit Reading"}
+                    </button>
+                  </div>
+                </form>
+
+                <div className="rounded-lg border border-border bg-surface p-5 lg:col-span-7">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
+                      Telemetry Ledger (12-Month Baseline &amp; Live Readings)
+                    </h2>
+                    <span className="font-mono text-xs text-ink-muted">
+                      {snapshot.telemetryReadings.length} shown
+                    </span>
+                  </div>
+
+                  <div className="mt-3 max-h-64 overflow-auto rounded border border-border">
+                    <table className="w-full text-left text-xs">
+                      <thead className="sticky top-0 bg-surface-muted text-ink-secondary">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">
+                            Simulated At
+                          </th>
+                          <th className="px-3 py-2 font-medium">Value</th>
+                          <th className="px-3 py-2 font-medium">Quality</th>
+                          <th className="px-3 py-2 font-medium">Source</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border font-mono">
+                        {snapshot.telemetryReadings.map((r) => (
+                          <tr key={r.id}>
+                            <td className="whitespace-nowrap px-3 py-1.5 text-ink-secondary">
+                              {formatUtc(r.simulatedAt)}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-1.5 tabular-nums text-ink-primary">
+                              {r.value !== null
+                                ? `${r.value} ${r.unit}`
+                                : `null (${r.unit})`}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-1.5">
+                              <span
+                                className={`rounded border px-1.5 py-0.5 text-[11px] ${badgeClassForTone(
+                                  r.quality === "NORMAL"
+                                    ? "ok"
+                                    : r.quality === "ABNORMAL"
+                                      ? "danger"
+                                      : "warn"
+                                )}`}
+                              >
+                                {r.quality}
+                              </span>
+                            </td>
+                            <td className="px-3 py-1.5 text-ink-muted">
+                              {r.sourceRef}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+
+              <section className="space-y-5 rounded-lg border border-border bg-surface p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
+                      Maintenance Work Orders &amp; Causal Capacity Impact
+                    </h2>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      Server enforces Separation of Duties (requester &ne;
+                      approver) and criticality authority before execution
+                      reduces <code className="font-mono">OPU-NORTE-01</code>{" "}
+                      available capacity.
+                    </p>
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={handleCreateWorkOrder}
+                  className="grid grid-cols-1 gap-3 rounded-md border border-border bg-surface-muted/50 p-4 md:grid-cols-12"
+                >
+                  <div className="md:col-span-4">
+                    <label
+                      htmlFor="wo-title-input"
+                      className="block text-xs font-medium text-ink-secondary"
+                    >
+                      Work Order Title
+                    </label>
+                    <input
+                      id="wo-title-input"
+                      data-testid="wo-title-input"
+                      type="text"
+                      value={woTitle}
+                      onChange={(e) => setWoTitle(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-ink-primary"
+                    />
+                  </div>
+                  <div className="md:col-span-4">
+                    <label
+                      htmlFor="wo-desc-input"
+                      className="block text-xs font-medium text-ink-secondary"
+                    >
+                      Scope / Description
+                    </label>
+                    <input
+                      id="wo-desc-input"
+                      type="text"
+                      value={woDescription}
+                      onChange={(e) => setWoDescription(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 text-sm text-ink-primary"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label
+                      htmlFor="wo-priority-select"
+                      className="block text-xs font-medium text-ink-secondary"
+                    >
+                      Priority
+                    </label>
+                    <select
+                      id="wo-priority-select"
+                      data-testid="wo-priority-select"
+                      value={woPriority}
+                      onChange={(e) =>
+                        setWoPriority(
+                          e.target.value as
+                            | "LOW"
+                            | "MEDIUM"
+                            | "HIGH"
+                            | "CRITICAL"
+                        )
+                      }
+                      className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm text-ink-primary"
+                    >
+                      <option value="LOW">LOW</option>
+                      <option value="MEDIUM">MEDIUM</option>
+                      <option value="HIGH">HIGH</option>
+                      <option value="CRITICAL">CRITICAL</option>
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label
+                      htmlFor="wo-impact-input"
+                      className="block text-xs font-medium text-ink-secondary"
+                    >
+                      Capacity Impact (%)
+                    </label>
+                    <input
+                      id="wo-impact-input"
+                      data-testid="wo-impact-input"
+                      type="text"
+                      value={woCapacityImpactPct}
+                      onChange={(e) => setWoCapacityImpactPct(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-sm tabular-nums text-ink-primary"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-12">
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="wo-reject-reason"
+                        className="text-xs font-medium text-ink-secondary"
+                      >
+                        Rejection Reason (if rejecting):
+                      </label>
+                      <input
+                        id="wo-reject-reason"
+                        type="text"
+                        value={woRejectionReason}
+                        onChange={(e) => setWoRejectionReason(e.target.value)}
+                        className="w-72 rounded-md border border-border bg-surface px-2.5 py-1 text-xs text-ink-primary"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      data-testid="create-wo-btn"
+                      disabled={busyAction !== null}
+                      className="rounded-md bg-brand-primary px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
+                    >
+                      Create Work Order
+                    </button>
+                  </div>
+                </form>
+
+                <div className="overflow-x-auto rounded border border-border">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-surface-muted text-ink-secondary">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">Order</th>
+                        <th className="px-3 py-2 font-medium">Status</th>
+                        <th className="px-3 py-2 font-medium">Priority</th>
+                        <th className="px-3 py-2 font-medium">Impact</th>
+                        <th className="px-3 py-2 font-medium">
+                          Requester / Approver
+                        </th>
+                        <th className="px-3 py-2 font-medium">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {snapshot.workOrders.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="px-3 py-4 text-center text-ink-muted"
+                          >
+                            No work orders created in this epoch yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        snapshot.workOrders.map((wo) => (
+                          <tr
+                            key={wo.id}
+                            data-testid={`wo-row-${wo.orderNumber}`}
+                          >
+                            <td className="px-3 py-2">
+                              <div className="font-mono font-semibold text-ink-primary">
+                                {wo.orderNumber} (v{wo.version}) ·{" "}
+                                {wo.orderType}
+                              </div>
+                              <div className="text-ink-secondary">
+                                {wo.title}
+                              </div>
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2">
+                              <span
+                                className={`rounded border px-1.5 py-0.5 font-mono text-[11px] font-semibold ${badgeClassForTone(
+                                  toneForWorkOrderStatus(wo.status)
+                                )}`}
+                              >
+                                {wo.status}
+                              </span>
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2 font-mono text-ink-primary">
+                              {wo.priority}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-ink-primary">
+                              {wo.capacityImpactPct}%
+                            </td>
+                            <td className="px-3 py-2 font-mono text-ink-secondary">
+                              <div>
+                                Req:{" "}
+                                {actorLabelMap.get(wo.requesterActorId) ??
+                                  wo.requesterActorId}
+                              </div>
+                              <div>
+                                App:{" "}
+                                {wo.approverActorId
+                                  ? (actorLabelMap.get(wo.approverActorId) ??
+                                    wo.approverActorId)
+                                  : "—"}
+                              </div>
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2">
+                              <div className="flex flex-wrap gap-1.5">
+                                {wo.status === "PENDING_APPROVAL" ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      data-testid="wo-approve-btn"
+                                      onClick={() =>
+                                        handleReviewWorkOrder(wo, "APPROVE")
+                                      }
+                                      disabled={busyAction !== null}
+                                      className="rounded border border-semantic-ok/40 bg-emerald-50 px-2 py-1 font-medium text-semantic-ok hover:bg-emerald-100 disabled:opacity-50"
+                                    >
+                                      Approve
+                                    </button>
+                                    <button
+                                      type="button"
+                                      data-testid="wo-reject-btn"
+                                      onClick={() =>
+                                        handleReviewWorkOrder(wo, "REJECT")
+                                      }
+                                      disabled={busyAction !== null}
+                                      className="rounded border border-semantic-danger/40 bg-red-50 px-2 py-1 font-medium text-semantic-danger hover:bg-red-100 disabled:opacity-50"
+                                    >
+                                      Reject
+                                    </button>
+                                  </>
+                                ) : null}
+                                {wo.status === "APPROVED" ? (
+                                  <button
+                                    type="button"
+                                    data-testid="wo-execute-btn"
+                                    onClick={() => handleExecuteWorkOrder(wo)}
+                                    disabled={busyAction !== null}
+                                    className="rounded bg-brand-primary px-2.5 py-1 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
+                                  >
+                                    Execute
+                                  </button>
+                                ) : null}
+                                {wo.status === "IN_EXECUTION" ? (
+                                  <button
+                                    type="button"
+                                    data-testid="wo-complete-btn"
+                                    onClick={() => handleCompleteWorkOrder(wo)}
+                                    disabled={busyAction !== null}
+                                    className="rounded border border-semantic-ok/40 bg-emerald-50 px-2.5 py-1 font-medium text-semantic-ok hover:bg-emerald-100 disabled:opacity-50"
+                                  >
+                                    Complete
+                                  </button>
+                                ) : null}
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {snapshot.availabilityEvents.length > 0 ? (
+                  <div className="rounded border border-border p-3">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">
+                      Asset Availability Events
+                    </h3>
+                    <div className="mt-2 flex flex-wrap gap-2 font-mono text-xs">
+                      {snapshot.availabilityEvents.map((ev) => (
                         <span
-                          className={`rounded border px-1.5 py-0.5 text-[11px] ${badgeClassForTone(
-                            entry.outcome === "SUCCESS"
-                              ? "ok"
-                              : entry.outcome === "REJECTED"
-                                ? "warn"
-                                : "danger"
+                          key={ev.id}
+                          className={`rounded border px-2 py-1 ${badgeClassForTone(
+                            ev.isActive ? "danger" : "neutral"
                           )}`}
                         >
-                          {entry.outcome}
+                          {ev.availabilityKind} · -{ev.capacityReductionPct}% ·{" "}
+                          {ev.isActive ? "ACTIVE" : "CLOSED"}
                         </span>
-                      </td>
-                      <td className="px-2.5 py-1.5 text-ink-secondary">
-                        {entry.qaInjectedFault ? "[QA_FAULT] " : ""}
-                        {entry.reason ?? "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </section>
+            </>
+          ) : null}
+
+          {activeTab === "domains" ? (
+            <Slice2DomainsPanel
+              workspace={snapshot.workspace}
+              facilities={snapshot.facilities}
+              assets={snapshot.assets}
+              oilTanks={snapshot.oilTanks}
+              oilMovements={snapshot.oilMovements}
+              gasStreams={snapshot.gasStreams}
+              gasMovements={snapshot.gasMovements}
+              powerUnits={snapshot.powerUnits}
+              powerGenerationRecords={snapshot.powerGenerationRecords}
+              powerReservations={snapshot.powerReservations}
+              inspections={snapshot.inspections}
+              preventivePlans={snapshot.preventivePlans}
+              temporalEvents={snapshot.temporalEvents}
+              busyAction={busyAction}
+              onExecuteCommand={callApi}
+            />
+          ) : null}
+
+          {activeTab === "trading" ? (
+            <Slice3TradingPanel
+              workspace={snapshot.workspace}
+              counterparties={snapshot.counterparties}
+              marketIndices={snapshot.marketIndices}
+              contracts={snapshot.contracts}
+              trades={snapshot.trades}
+              schedules={snapshot.schedules}
+              oilTanks={snapshot.oilTanks}
+              gasStreams={snapshot.gasStreams}
+              powerUnits={snapshot.powerUnits}
+              busyAction={busyAction}
+              onExecuteCommand={callApi}
+            />
+          ) : null}
+
+          {activeTab === "finance" ? (
+            <Slice4FinancePanel
+              workspace={snapshot.workspace}
+              schedules={snapshot.schedules}
+              fxRates={snapshot.fxRates}
+              chartOfAccounts={snapshot.chartOfAccounts}
+              costCenters={snapshot.costCenters}
+              budgets={snapshot.budgets}
+              settlements={snapshot.settlements}
+              invoices={snapshot.invoices}
+              payments={snapshot.payments}
+              journalEntries={snapshot.journalEntries}
+              journalLines={snapshot.journalLines}
+              busyAction={busyAction}
+              onExecuteCommand={callApi}
+            />
+          ) : null}
+
+          {activeTab === "enterprise" ? (
+            <>
+              <Slice5EnterprisePanel
+                workspace={snapshot.workspace}
+                facilities={snapshot.facilities}
+                assets={snapshot.assets}
+                costCenters={snapshot.costCenters}
+                suppliers={snapshot.suppliers}
+                spareParts={snapshot.spareParts}
+                purchaseRequisitions={snapshot.purchaseRequisitions}
+                purchaseOrders={snapshot.purchaseOrders}
+                goodsReceipts={snapshot.goodsReceipts}
+                riskAssessments={snapshot.riskAssessments}
+                hseIncidents={snapshot.hseIncidents}
+                complianceObligations={snapshot.complianceObligations}
+                documents={snapshot.documents}
+                documentVersions={snapshot.documentVersions}
+                qaExecutions={snapshot.qaExecutions}
+                busyAction={busyAction}
+                onExecuteCommand={callApi}
+              />
+
+              <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <div className="rounded-lg border border-border bg-surface p-5 lg:col-span-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
+                      QA Lab Fault Controls
+                    </h2>
+                    <span className="rounded border border-border bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-ink-secondary">
+                      Anti-Lockout Protected
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    Requires <code className="font-mono">WORKSPACE_ADMIN</code>{" "}
+                    (<code className="font-mono">ACT-ADM-01</code>).{" "}
+                    <code className="font-mono">/api/v1/qa-lab/config</code> is
+                    exempt from injected 429/500/504 faults.
+                  </p>
+
+                  <div className="mt-4 space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="qa-http-status"
+                          className="block text-xs font-medium text-ink-secondary"
+                        >
+                          Inject HTTP Fault
+                        </label>
+                        <select
+                          id="qa-http-status"
+                          data-testid="qa-http-status-select"
+                          value={qaHttpStatus}
+                          onChange={(e) => setQaHttpStatus(e.target.value)}
+                          className="mt-1 w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-ink-primary"
+                        >
+                          <option value="NONE">None (Disabled)</option>
+                          <option value="429">HTTP 429 (Rate Limit)</option>
+                          <option value="500">HTTP 500 (Server Fault)</option>
+                          <option value="504">
+                            HTTP 504 (Gateway Timeout)
+                          </option>
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="qa-route-pattern"
+                          className="block text-xs font-medium text-ink-secondary"
+                        >
+                          Target Route Pattern
+                        </label>
+                        <input
+                          id="qa-route-pattern"
+                          data-testid="qa-route-pattern-input"
+                          type="text"
+                          value={qaRoutePattern}
+                          onChange={(e) => setQaRoutePattern(e.target.value)}
+                          placeholder="/api/v1/telemetry"
+                          className="mt-1 w-full rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-ink-primary"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs text-ink-primary">
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={qaBypassClient}
+                          onChange={(e) => setQaBypassClient(e.target.checked)}
+                        />
+                        <span>
+                          Bypass Client Validation (server 422 remains active)
+                        </span>
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={qaDisableIdempotency}
+                          onChange={(e) =>
+                            setQaDisableIdempotency(e.target.checked)
+                          }
+                        />
+                        <span>
+                          Disable Idempotency Protection (logged in audit)
+                        </span>
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={qaStaleBalance}
+                          onChange={(e) => setQaStaleBalance(e.target.checked)}
+                        />
+                        <span>Flag Stale State / Concurrency Simulation</span>
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 pt-2">
+                      <button
+                        type="button"
+                        data-testid="qa-apply-btn"
+                        onClick={() => handleSaveQaLabConfig(false)}
+                        disabled={busyAction !== null}
+                        className="rounded-md bg-brand-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover disabled:opacity-50"
+                      >
+                        Apply QA Config
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="qa-clear-btn"
+                        onClick={() => handleSaveQaLabConfig(true)}
+                        disabled={busyAction !== null}
+                        className="rounded-md border border-border bg-surface-muted px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
+                      >
+                        Clear All Faults
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-border bg-surface p-5 lg:col-span-7">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
+                      Dual Audit Trail (Append-Only)
+                    </h2>
+                    <div className="flex items-center gap-3 text-xs">
+                      <label className="flex items-center gap-1.5 text-ink-secondary">
+                        <input
+                          type="checkbox"
+                          checked={auditCurrentEpochOnly}
+                          onChange={(e) => {
+                            const next = e.target.checked;
+                            setAuditCurrentEpochOnly(next);
+                            void refreshAuditLogs(
+                              next ? snapshot.workspace.resetEpoch : undefined
+                            );
+                          }}
+                        />
+                        <span>Current Epoch Only</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void refreshAuditLogs(
+                            auditCurrentEpochOnly
+                              ? snapshot.workspace.resetEpoch
+                              : undefined
+                          )
+                        }
+                        className="rounded border border-border bg-surface-muted px-2.5 py-1 font-medium text-ink-primary hover:bg-border/40"
+                      >
+                        Refresh
+                      </button>
+                    </div>
+                  </div>
+
+                  {auditStatusMessage ? (
+                    <p className="mt-3 rounded border border-border bg-surface-muted px-3 py-2 text-xs text-ink-secondary">
+                      {auditStatusMessage}
+                    </p>
+                  ) : (
+                    <div className="mt-3 max-h-64 overflow-auto rounded border border-border">
+                      <table className="w-full text-left text-xs">
+                        <thead className="sticky top-0 bg-surface-muted text-ink-secondary">
+                          <tr>
+                            <th className="px-2.5 py-2 font-medium">#</th>
+                            <th className="px-2.5 py-2 font-medium">Epoch</th>
+                            <th className="px-2.5 py-2 font-medium">Action</th>
+                            <th className="px-2.5 py-2 font-medium">Outcome</th>
+                            <th className="px-2.5 py-2 font-medium">
+                              Reason / QA
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border font-mono">
+                          {auditEntries.map((entry) => (
+                            <tr key={entry.id}>
+                              <td className="px-2.5 py-1.5 tabular-nums text-ink-muted">
+                                {entry.seq}
+                              </td>
+                              <td className="px-2.5 py-1.5 tabular-nums text-ink-secondary">
+                                E{entry.resetEpoch}
+                              </td>
+                              <td className="px-2.5 py-1.5 text-ink-primary">
+                                {entry.action}
+                              </td>
+                              <td className="px-2.5 py-1.5">
+                                <span
+                                  className={`rounded border px-1.5 py-0.5 text-[11px] ${badgeClassForTone(
+                                    entry.outcome === "SUCCESS"
+                                      ? "ok"
+                                      : entry.outcome === "REJECTED"
+                                        ? "warn"
+                                        : "danger"
+                                  )}`}
+                                >
+                                  {entry.outcome}
+                                </span>
+                              </td>
+                              <td className="px-2.5 py-1.5 text-ink-secondary">
+                                {entry.qaInjectedFault ? "[QA_FAULT] " : ""}
+                                {entry.reason ?? "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </section>
+            </>
+          ) : null}
         </div>
-      </section>
-    </div>
+
+        {/* Transversal Infrastructure Probe (Workspace only) */}
+        <HealthCheckBadge />
+      </main>
+    </>
   );
 }

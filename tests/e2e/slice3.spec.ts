@@ -4,9 +4,12 @@ test("Vertical Slice 3 end-to-end trading, RBAC/credit, allocation and delivery 
   page,
 }) => {
   await page.goto("/");
+  await page.getByTestId("enter-workspace-btn").click();
 
   await page.getByTestId("bootstrap-workspace-btn").click();
   await expect(page.getByTestId("reset-epoch-badge")).toHaveText("Epoch #1");
+
+  await page.getByTestId("tab-trading").click();
 
   // 1. Explicitly select CTR-OIL-SELL-01 and create 500 bbl oil trade as ACT-OPS-01 -> PENDING_APPROVAL (USD 38,250.00)
   const oilContractValue = await page
@@ -20,7 +23,6 @@ test("Vertical Slice 3 end-to-end trading, RBAC/credit, allocation and delivery 
   await page
     .getByTestId("trade-contract-select")
     .selectOption(oilContractValue);
-
   await page.getByTestId("create-trade-btn").click();
   await expect(page.getByTestId("api-feedback-banner")).toContainText("HTTP 201");
   await expect(page.getByTestId("trades-table")).toContainText(

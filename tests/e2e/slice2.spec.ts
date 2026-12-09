@@ -4,9 +4,12 @@ test("Vertical Slice 2 end-to-end Oil VCF, Gas MMBtu, Power, Inspection and Simu
   page,
 }) => {
   await page.goto("/");
+  await page.getByTestId("enter-workspace-btn").click();
 
   await page.getByTestId("bootstrap-workspace-btn").click();
   await expect(page.getByTestId("reset-epoch-badge")).toHaveText("Epoch #1");
+
+  await page.getByTestId("tab-domains").click();
   await expect(page.getByTestId("oil-tank-physical-bbl")).toHaveText(
     "45,000.0000"
   );
@@ -58,5 +61,8 @@ test("Vertical Slice 2 end-to-end Oil VCF, Gas MMBtu, Power, Inspection and Simu
 
   await page.getByTestId("advance-clock-15d-btn").click();
   await expect(page.getByTestId("api-feedback-banner")).toContainText("HTTP 200");
+
+  // Verify generated preventive work order in Operations & Assets tab
+  await page.getByTestId("tab-operations").click();
   await expect(page.getByText("[PM PM-COMP01-90D]")).toBeVisible();
 });
