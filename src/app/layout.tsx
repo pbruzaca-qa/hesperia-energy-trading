@@ -5,7 +5,7 @@ import "./globals.css";
 const FOOTER_IMPACT_PHRASE =
   "Precision-driven energy simulation and quality engineering.";
 const GITHUB_REPOSITORY_URL =
-  "https://github.com/hesperia-energy-trading/hesperia-energy-trading";
+  "https://github.com/pbruzaca-qa/hesperia-energy-trading";
 
 export const metadata: Metadata = {
   title: "Hesperia Energy & Trading",

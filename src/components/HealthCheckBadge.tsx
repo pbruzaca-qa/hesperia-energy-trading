@@ -30,23 +30,50 @@ export function HealthCheckBadge() {
   }
 
   return (
-    <div className="rounded-lg border border-border bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-secondary">
-            Live Infrastructure Probe
-          </h2>
-          <p className="mt-1 text-sm text-ink-muted">
-            Executes <code className="font-mono text-ink-primary">GET /api/health</code>{" "}
-            against the configured Neon PostgreSQL 16 database.
-          </p>
+    <aside
+      aria-label="PostgreSQL Infrastructure Status"
+      className="rounded-md border border-border bg-surface-muted/60 px-4 py-3 text-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-muted">
+          <span className="font-mono font-medium uppercase tracking-wider text-ink-secondary">
+            PostgreSQL Probe
+          </span>
+          <span>
+            <code className="font-mono text-ink-secondary">GET /api/health</code>
+          </span>
+          {result ? (
+            <span className="font-mono text-ink-secondary">
+              status:{" "}
+              <strong
+                className={
+                  result.status === "ok"
+                    ? "text-semantic-ok"
+                    : "text-semantic-danger"
+                }
+              >
+                {result.status.toUpperCase()}
+              </strong>{" "}
+              · db:{" "}
+              <strong
+                className={
+                  result.database === "connected"
+                    ? "text-semantic-ok"
+                    : "text-semantic-danger"
+                }
+              >
+                {result.database}
+              </strong>{" "}
+              · {result.latencyMs} ms · {result.recordedAt}
+            </span>
+          ) : null}
         </div>
 
         <button
           type="button"
           onClick={runHealthProbe}
           disabled={loading}
-          className="rounded-md bg-brand-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded border border-border bg-surface px-2.5 py-1 font-medium text-ink-secondary transition-colors hover:border-ink-muted/50 hover:text-ink-primary disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Checking..." : "Check Database Health"}
         </button>
@@ -55,50 +82,11 @@ export function HealthCheckBadge() {
       {errorMessage ? (
         <p
           role="alert"
-          className="mt-4 rounded-md border border-semantic-danger/30 bg-red-50 px-3 py-2 text-sm text-semantic-danger"
+          className="mt-2 rounded border border-semantic-danger/30 bg-red-50 px-2.5 py-1.5 text-xs text-semantic-danger"
         >
           {errorMessage}
         </p>
       ) : null}
-
-      {result ? (
-        <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-border pt-4 text-sm sm:grid-cols-4">
-          <div>
-            <dt className="text-xs font-medium uppercase text-ink-muted">Service Status</dt>
-            <dd
-              className={`mt-1 font-mono font-semibold ${
-                result.status === "ok" ? "text-semantic-ok" : "text-semantic-danger"
-              }`}
-            >
-              {result.status.toUpperCase()}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-medium uppercase text-ink-muted">PostgreSQL</dt>
-            <dd
-              className={`mt-1 font-mono font-semibold ${
-                result.database === "connected"
-                  ? "text-semantic-ok"
-                  : "text-semantic-danger"
-              }`}
-            >
-              {result.database}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-medium uppercase text-ink-muted">Latency</dt>
-            <dd className="mt-1 font-mono tabular-nums text-ink-primary">
-              {result.latencyMs} ms
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-medium uppercase text-ink-muted">Recorded At (UTC)</dt>
-            <dd className="mt-1 font-mono text-xs text-ink-secondary">
-              {result.recordedAt}
-            </dd>
-          </div>
-        </dl>
-      ) : null}
-    </div>
+    </aside>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { HesperiaLogo } from "./HesperiaLogo";
 import {
   useCallback,
   useEffect,
@@ -10,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { HealthCheckBadge } from "./HealthCheckBadge";
+import { QaStudyHub, type StudyHubSectionId } from "./QaStudyHub";
 import {
   Slice2DomainsPanel,
   type GasMovementRow,
@@ -310,7 +312,6 @@ type DomainTabId =
   | "enterprise";
 
 type Slice1WorkbenchProps = {
-  initialActorCode?: string;
   onBackToLanding?: () => void;
 };
 
@@ -508,18 +509,17 @@ function toneForWorkOrderStatus(status: WorkOrderRow["status"]) {
   }
 }
 
-export function Slice1Workbench({
-  initialActorCode,
-  onBackToLanding,
-}: Slice1WorkbenchProps) {
+export function Slice1Workbench({ onBackToLanding }: Slice1WorkbenchProps) {
   const [initializing, setInitializing] = useState(true);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
   const [feedback, setFeedback] = useState<BannerFeedback | null>(null);
   const [activeTab, setActiveTab] = useState<DomainTabId>("operations");
+  const [studyHubOpen, setStudyHubOpen] = useState(false);
+  const [studyHubSection, setStudyHubSection] =
+    useState<StudyHubSectionId>("01");
 
   const lastServerActorIdRef = useRef<string | null>(null);
-  const appliedInitialActorRef = useRef(false);
   const tabRefs = useRef<Record<DomainTabId, HTMLButtonElement | null>>({
     operations: null,
     domains: null,
@@ -661,32 +661,6 @@ export function Slice1Workbench({
     })();
   }, [refreshWorkspace]);
 
-  useEffect(() => {
-    if (
-      !snapshot ||
-      !initialActorCode ||
-      appliedInitialActorRef.current ||
-      snapshot.activeSession.activeActorCode === initialActorCode
-    ) {
-      return;
-    }
-
-    const targetActor = snapshot.actors.find(
-      (a) => a.employeeCode === initialActorCode
-    );
-    if (!targetActor) return;
-
-    appliedInitialActorRef.current = true;
-    void (async () => {
-      await fetch("/api/v1/session/actor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ actorId: targetActor.id }),
-      });
-      await refreshWorkspace();
-    })();
-  }, [initialActorCode, refreshWorkspace, snapshot]);
-
   async function callApi<T>(params: {
     actionName: string;
     endpoint: string;
@@ -773,6 +747,37 @@ export function Slice1Workbench({
     );
   }, [snapshot]);
 
+  const activeChaosInjections = useMemo(() => {
+    const cfg = snapshot?.qaFaultConfig;
+    if (!cfg) return [] as string[];
+    const items: string[] = [];
+    if (cfg.injectHttpStatus !== null) {
+      items.push(
+        `HTTP ${cfg.injectHttpStatus} (${cfg.targetRoutePattern?.trim() || "ALL_ROUTES"})`
+      );
+    }
+    if (cfg.bypassClientValidation) items.push("Bypass Client Validation");
+    if (cfg.disableIdempotency) items.push("Idempotency Disabled");
+    if (cfg.staleBalanceSimulation) items.push("Stale Balance Simulation");
+    return items;
+  }, [snapshot]);
+
+  const staleBalanceActive = Boolean(
+    snapshot?.qaFaultConfig?.staleBalanceSimulation
+  );
+
+  const displayedOilAvailableBpd = useMemo(() => {
+    if (!primaryOilUnit) return "—";
+    if (!staleBalanceActive) {
+      return formatBpd(primaryOilUnit.availableCapacityBpd);
+    }
+    const staleRaw =
+      primaryOilUnit.availableCapacityBpd === "47500.0000"
+        ? "49000.0000"
+        : "47500.0000";
+    return formatBpd(staleRaw);
+  }, [primaryOilUnit, staleBalanceActive]);
+
   const openAlarm = useMemo(
     () => snapshot?.alarms.find((a) => a.state !== "NORMAL") ?? null,
     [snapshot]
@@ -786,6 +791,11 @@ export function Slice1Workbench({
     }
     return map;
   }, [snapshot]);
+
+  function openStudyHubAt(section: StudyHubSectionId) {
+    setStudyHubSection(section);
+    setStudyHubOpen(true);
+  }
 
   function handleTabKeyDown(
     e: KeyboardEvent<HTMLButtonElement>,
@@ -855,7 +865,7 @@ export function Slice1Workbench({
     if (!bypassClient) {
       if (telemetryUnit.trim() !== primaryPoint.unit) {
         setClientValidationHint(
-          `Client check: Unit must match "${primaryPoint.unit}". Enable QA Lab "Bypass Client Validation" to test server-side 422 enforcement.`
+          `Client check: Unit must match "${primaryPoint.unit}". Enable Chaos Monkey "Bypass Client Validation" to test server-side 422 enforcement.`
         );
         return;
       }
@@ -959,7 +969,9 @@ export function Slice1Workbench({
   async function handleSaveQaLabConfig(clearAll = false) {
     const currentVersion = snapshot?.qaFaultConfig?.version ?? 1;
     await callApi({
-      actionName: clearAll ? "Clear QA Lab Faults" : "Update QA Lab Config",
+      actionName: clearAll
+        ? "Clear Chaos Monkey Faults"
+        : "Update Chaos Monkey Config",
       endpoint: "/api/v1/qa-lab/config",
       method: "PUT",
       body: clearAll
@@ -984,61 +996,92 @@ export function Slice1Workbench({
   }
 
   const workspaceHeader = (
-    <header className="border-b border-border bg-surface">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-3.5">
-        <div className="flex items-center gap-3">
-          {onBackToLanding ? (
-            <button
-              type="button"
-              data-testid="back-to-landing-btn"
-              onClick={onBackToLanding}
-              className="text-left text-sm font-semibold tracking-tight text-ink-primary transition-colors hover:text-brand-primary sm:text-base"
-              title="Return to Hesperia entry screen"
-            >
-              HESPERIA ENERGY &amp; TRADING
-            </button>
+    <div className="sticky top-0 z-30">
+      <header className="border-b border-border bg-surface/95 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-6 py-3 md:flex-row md:items-center md:justify-between md:gap-4">
+          <div className="flex shrink-0 items-center gap-2.5">
+            {onBackToLanding ? (
+              <button
+                type="button"
+                data-testid="back-to-landing-btn"
+                onClick={onBackToLanding}
+                className="inline-flex items-center gap-2.5 whitespace-nowrap text-left text-sm font-semibold tracking-tight text-ink-primary transition-colors hover:text-brand-primary sm:text-base"
+                title="Return to Hesperia entry screen"
+              >
+                <HesperiaLogo className="h-6 w-6 shrink-0 text-ink-primary" />
+                <span>HESPERIA ENERGY &amp; TRADING</span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-2.5 whitespace-nowrap text-sm font-semibold tracking-tight text-ink-primary sm:text-base">
+                <HesperiaLogo className="h-6 w-6 shrink-0 text-ink-primary" />
+                <span>HESPERIA ENERGY &amp; TRADING</span>
+              </span>
+            )}
+          </div>
+
+          <p className="min-w-0 text-xs text-ink-secondary md:text-center">
+            Simulated environment. All assets, counterparties, operations and
+            financial values are fictional.
+          </p>
+
+          {snapshot ? (
+            <div className="shrink-0">
+              <label htmlFor="reset-reason-input" className="sr-only">
+                Reset audit reason (optional)
+              </label>
+              <input
+                id="reset-reason-input"
+                type="text"
+                value={resetReason}
+                onChange={(e) => setResetReason(e.target.value)}
+                placeholder="Reset audit reason"
+                title="Optional reason recorded in audit_logs when resetting baseline"
+                className="w-full rounded-md border border-border bg-canvas px-2.5 py-1 text-xs text-ink-primary md:w-44"
+              />
+            </div>
           ) : (
-            <span className="text-sm font-semibold tracking-tight text-ink-primary sm:text-base">
-              HESPERIA ENERGY &amp; TRADING
-            </span>
+            <div className="hidden w-44 shrink-0 md:block" aria-hidden="true" />
           )}
         </div>
+      </header>
 
-        <p className="text-xs text-ink-secondary">
-          Simulated environment. All assets, counterparties, operations and
-          financial values are fictional.
-        </p>
+      <div className="pointer-events-none mx-auto flex max-w-6xl items-center justify-between gap-3 px-6 pt-2.5">
+        <button
+          type="button"
+          data-testid="open-study-hub-btn"
+          onClick={() => openStudyHubAt("01")}
+          className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-surface/95 px-3.5 py-1.5 text-xs font-semibold text-ink-primary shadow-sm backdrop-blur-sm transition-colors hover:border-brand-primary hover:text-brand-primary"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.5}
+            className="h-3.5 w-3.5"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25"
+            />
+          </svg>
+          <span>QA Study Hub</span>
+        </button>
 
         {snapshot ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="reset-reason-input" className="sr-only">
-              Reset reason
-            </label>
-            <input
-              id="reset-reason-input"
-              type="text"
-              value={resetReason}
-              onChange={(e) => setResetReason(e.target.value)}
-              placeholder="Reset reason"
-              className="w-44 rounded-md border border-border bg-canvas px-2.5 py-1 text-xs text-ink-primary sm:w-52"
-            />
-            <button
-              type="button"
-              data-testid="reset-workspace-btn"
-              onClick={handleResetWorkspace}
-              disabled={busyAction !== null}
-              className="rounded-md border border-semantic-danger/40 bg-surface px-3 py-1 text-xs font-semibold text-semantic-danger transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Reset Baseline (Admin Only)
-            </button>
-          </div>
-        ) : (
-          <div className="font-mono text-xs text-ink-muted">
-            Enterprise Workspace
-          </div>
-        )}
+          <button
+            type="button"
+            data-testid="reset-workspace-btn"
+            onClick={handleResetWorkspace}
+            disabled={busyAction !== null}
+            className="pointer-events-auto rounded-full border border-semantic-danger/40 bg-surface/95 px-3.5 py-1.5 text-xs font-semibold text-semantic-danger shadow-sm backdrop-blur-sm transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Reset Baseline (Admin Only)
+          </button>
+        ) : null}
       </div>
-    </header>
+    </div>
   );
 
   if (initializing) {
@@ -1055,6 +1098,12 @@ export function Slice1Workbench({
             </p>
           </section>
         </main>
+        <QaStudyHub
+          isOpen={studyHubOpen}
+          activeSection={studyHubSection}
+          onSelectSection={setStudyHubSection}
+          onClose={() => setStudyHubOpen(false)}
+        />
       </>
     );
   }
@@ -1109,6 +1158,12 @@ export function Slice1Workbench({
           </section>
           <HealthCheckBadge />
         </main>
+        <QaStudyHub
+          isOpen={studyHubOpen}
+          activeSection={studyHubSection}
+          onSelectSection={setStudyHubSection}
+          onClose={() => setStudyHubOpen(false)}
+        />
       </>
     );
   }
@@ -1125,6 +1180,42 @@ export function Slice1Workbench({
         id="main-content"
         className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-6 py-6"
       >
+        {/* Transversal Chaos Monkey Active Indicator */}
+        {activeChaosInjections.length > 0 ? (
+          <div
+            role="status"
+            data-testid="chaos-monkey-active-banner"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-semantic-warn/40 bg-amber-50 px-4 py-2.5 text-xs text-ink-primary"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded border border-semantic-warn/40 bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-semantic-warn">
+                CHAOS MONKEY ACTIVE
+              </span>
+              <span className="font-mono text-ink-secondary">
+                {activeChaosInjections.join(" · ")}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openStudyHubAt("04")}
+                className="font-medium text-brand-primary hover:underline"
+              >
+                04 · QA Guide
+              </button>
+              {activeTab !== "enterprise" ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("enterprise")}
+                  className="rounded border border-border bg-surface px-2 py-0.5 font-medium text-ink-primary hover:bg-surface-muted"
+                >
+                  Manage in QA Lab
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
         {/* Transversal API Feedback Banner */}
         {feedback ? (
           <div
@@ -1170,7 +1261,7 @@ export function Slice1Workbench({
           </div>
         ) : null}
 
-        {/* Active Professional / Persona Strip (above Domain Tabs) */}
+        {/* Active Professional / Persona Strip (monochromatic neutral identity) */}
         <section
           aria-label="Active Professional and Workspace Context"
           className="rounded-lg border border-border bg-surface px-5 py-4"
@@ -1180,7 +1271,7 @@ export function Slice1Workbench({
               <div
                 data-testid="persona-avatar"
                 aria-hidden="true"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-brand-primary/30 bg-sky-50 font-mono text-sm font-semibold text-brand-primary"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface-muted font-mono text-sm font-semibold text-ink-primary"
               >
                 {getInitials(activeActorName)}
               </div>
@@ -1194,7 +1285,7 @@ export function Slice1Workbench({
                   </span>
                   <span
                     data-testid="persona-role-badge"
-                    className="rounded border border-brand-primary/30 bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-primary"
+                    className="rounded border border-border bg-surface-muted px-2 py-0.5 font-mono text-[11px] font-medium text-ink-secondary"
                   >
                     {activeRoleLabel}
                   </span>
@@ -1462,6 +1553,14 @@ export function Slice1Workbench({
                         {primaryOilUnit?.name ?? "Oil Production Unit"}
                       </h2>
                     </div>
+                    {staleBalanceActive ? (
+                      <span
+                        data-testid="oil-stale-desync-badge"
+                        className="rounded border border-semantic-warn/40 bg-amber-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-semantic-warn"
+                      >
+                        STALE_UI_DESYNC
+                      </span>
+                    ) : null}
                   </div>
 
                   <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-3">
@@ -1487,17 +1586,17 @@ export function Slice1Workbench({
                       </dt>
                       <dd
                         className={`mt-0.5 font-mono text-sm font-semibold tabular-nums ${
-                          primaryOilUnit &&
-                          primaryOilUnit.availableCapacityBpd !==
-                            primaryOilUnit.nominalCapacityBpd
-                            ? "text-semantic-danger"
-                            : "text-semantic-ok"
+                          staleBalanceActive
+                            ? "text-semantic-warn"
+                            : primaryOilUnit &&
+                                primaryOilUnit.availableCapacityBpd !==
+                                  primaryOilUnit.nominalCapacityBpd
+                              ? "text-semantic-danger"
+                              : "text-semantic-ok"
                         }`}
                         data-testid="oil-available-bpd"
                       >
-                        {primaryOilUnit
-                          ? formatBpd(primaryOilUnit.availableCapacityBpd)
-                          : "—"}
+                        {displayedOilAvailableBpd}
                       </dd>
                       <dd className="font-mono text-[11px] text-ink-muted">
                         bpd
@@ -1520,6 +1619,12 @@ export function Slice1Workbench({
                       </dd>
                     </div>
                   </dl>
+                  {staleBalanceActive ? (
+                    <p className="mt-2 font-mono text-[11px] text-semantic-warn">
+                      Chaos Monkey stale UI simulation active — verify server
+                      truth in GET /api/v1/workspace.
+                    </p>
+                  ) : null}
                 </div>
               </section>
 
@@ -2061,20 +2166,53 @@ export function Slice1Workbench({
 
               <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
                 <div className="rounded-lg border border-border bg-surface p-5 lg:col-span-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
-                      QA Lab Fault Controls
-                    </h2>
-                    <span className="rounded border border-border bg-surface-muted px-2 py-0.5 font-mono text-[11px] text-ink-secondary">
-                      Anti-Lockout Protected
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-primary">
+                        Chaos Monkey · QA Lab Fault Controls
+                      </h2>
+                      <p className="mt-0.5 text-[11px] font-mono text-ink-muted">
+                        Controlled, reversible &amp; audited fault injection
+                      </p>
+                    </div>
+                    <span
+                      data-testid="chaos-monkey-status-badge"
+                      className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${badgeClassForTone(
+                        activeChaosInjections.length > 0 ? "warn" : "neutral"
+                      )}`}
+                    >
+                      {activeChaosInjections.length > 0
+                        ? "ACTIVE INJECTION"
+                        : "IDLE"}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-ink-muted">
+
+                  <p className="mt-2 text-xs text-ink-muted">
                     Requires <code className="font-mono">WORKSPACE_ADMIN</code>{" "}
                     (<code className="font-mono">ACT-ADM-01</code>).{" "}
-                    <code className="font-mono">/api/v1/qa-lab/config</code> is
-                    exempt from injected 429/500/504 faults.
+                    <code className="font-mono">/api/v1/qa-lab/config</code>{" "}
+                    and <code className="font-mono">/api/health</code> are
+                    anti-lockout exempt.
                   </p>
+
+                  <div className="mt-3 rounded border border-border bg-surface-muted/60 px-3 py-2 text-[11px] text-ink-secondary">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-ink-primary">
+                        Armed:{" "}
+                        {activeChaosInjections.length > 0
+                          ? activeChaosInjections.join(", ")
+                          : "None"}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="chaos-open-qa-guide-btn"
+                        onClick={() => openStudyHubAt("04")}
+                        className="font-medium text-brand-primary hover:underline"
+                      >
+                        View 04 · QA Guide
+                      </button>
+                    </div>
+                  </div>
 
                   <div className="mt-4 space-y-3">
                     <div className="grid grid-cols-2 gap-3">
@@ -2148,7 +2286,9 @@ export function Slice1Workbench({
                           checked={qaStaleBalance}
                           onChange={(e) => setQaStaleBalance(e.target.checked)}
                         />
-                        <span>Flag Stale State / Concurrency Simulation</span>
+                        <span>
+                          Flag Stale State / Stale Balance UI Desync
+                        </span>
                       </label>
                     </div>
 
@@ -2160,7 +2300,7 @@ export function Slice1Workbench({
                         disabled={busyAction !== null}
                         className="rounded-md bg-brand-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover disabled:opacity-50"
                       >
-                        Apply QA Config
+                        Apply Chaos Config
                       </button>
                       <button
                         type="button"
@@ -2270,9 +2410,16 @@ export function Slice1Workbench({
           ) : null}
         </div>
 
-        {/* Transversal Infrastructure Probe (Workspace only) */}
+        {/* Discrete PostgreSQL Infrastructure Probe (Workspace footer area) */}
         <HealthCheckBadge />
       </main>
+
+      <QaStudyHub
+        isOpen={studyHubOpen}
+        activeSection={studyHubSection}
+        onSelectSection={setStudyHubSection}
+        onClose={() => setStudyHubOpen(false)}
+      />
     </>
   );
 }
