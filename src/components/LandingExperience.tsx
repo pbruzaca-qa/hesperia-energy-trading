@@ -16,16 +16,7 @@ export function LandingExperience({
     >
       <div className="w-full space-y-6">
         <div className="space-y-3">
-          <div className="mx-auto flex flex-col items-center">
-            <HesperiaLogo className="h-32 w-32 text-ink-primary drop-shadow-[0_10px_16px_rgba(15,23,42,0.14)] sm:h-36 sm:w-36" />
-            <div
-              aria-hidden="true"
-              className="mt-1 h-2 w-24 rounded-full bg-ink-primary/10 blur-[5px]"
-            />
-          </div>
-          <h1 className="text-3xl font-semibold tracking-tight text-ink-primary sm:text-4xl">
-            HESPERIA ENERGY &amp; TRADING
-          </h1>
+          <HesperiaLogo variant="hero" />
           <p className="mx-auto max-w-xl text-sm leading-relaxed text-ink-secondary sm:text-base">
             Simulated international energy enterprise platform and transversal
             Quality Assurance environment.

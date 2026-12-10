@@ -1,39 +1,75 @@
 type HesperiaLogoProps = {
+  variant?: "hero" | "header" | "mark";
   className?: string;
 };
 
-export function HesperiaLogo({ className = "h-6 w-6" }: HesperiaLogoProps) {
-  return (
+export function HesperiaLogo({
+  variant = "mark",
+  className = "",
+}: HesperiaLogoProps) {
+  const iconClass =
+    variant === "hero"
+      ? "h-32 w-32 sm:h-36 sm:w-36 drop-shadow-[0_10px_16px_rgba(15,23,42,0.14)]"
+      : variant === "header"
+        ? "h-7 w-7 shrink-0"
+        : "h-8 w-8 shrink-0";
+
+  const mark = (
     <svg
       aria-hidden="true"
       viewBox="0 0 64 64"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className={className}
+      className={`${iconClass} text-ink-primary ${variant === "mark" ? className : ""}`}
     >
-      {/* Top V-flap of the kibisis */}
+      {/* Upper winged chevron */}
       <path
-        d="M20 6H44L48.5 16.5L32 22.5L15.5 16.5L20 6Z"
+        d="M32 13.5L38.5 28.5L58 37L39.5 33L32 27L24.5 33L6 37L25.5 28.5L32 13.5Z"
         fill="currentColor"
       />
-
-      {/* Left upper strap & buckle */}
-      <path d="M17.5 9.5L13.5 21.8L16.2 22.4L18.2 17.5L17.5 9.5Z" fill="currentColor" />
-      <rect x="9.5" y="23.8" width="10" height="4.2" rx="0.8" fill="currentColor" />
-      <path d="M11 30L15.2 30L8.8 37.5L11 30Z" fill="currentColor" />
-
-      {/* Right upper strap & buckle (mirrored) */}
-      <path d="M46.5 9.5L50.5 21.8L47.8 22.4L45.8 17.5L46.5 9.5Z" fill="currentColor" />
-      <rect x="44.5" y="23.8" width="10" height="4.2" rx="0.8" fill="currentColor" />
-      <path d="M53 30L48.8 30L55.2 37.5L53 30Z" fill="currentColor" />
-
-      {/* Hexagonal pouch body with negative-space flame */}
+      {/* Lower inverted diamond forming the 4-point negative spark */}
       <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M18 20.5L32 25.5L46 20.5L46.6 22.2H43V29.5H49.2L54.5 39L47 53.5L32 58.5L17 53.5L9.5 39L14.8 29.5H21V22.2H17.4L18 20.5ZM32 46L26.5 49.5L23.5 43.5L25.5 34L29 37.5L30.8 29.5L36.5 36.5L36.2 40.5L39.5 38L40.5 43.5L37.5 49.5L32 46Z"
+        d="M32 32.5L38 35.5L32 50.5L26 35.5L32 32.5Z"
         fill="currentColor"
       />
     </svg>
+  );
+
+  if (variant === "mark") {
+    return mark;
+  }
+
+  if (variant === "hero") {
+    return (
+      <div className={`inline-flex flex-col items-center ${className}`}>
+        {mark}
+        <div
+          aria-hidden="true"
+          className="mt-1 h-2 w-24 rounded-full bg-ink-primary/10 blur-[5px]"
+        />
+        <div className="mt-4 text-center">
+          <h1 className="text-2xl font-medium tracking-[0.28em] text-ink-primary sm:text-3xl">
+            HESPERIA
+          </h1>
+          <p className="mt-1.5 text-[11px] font-medium tracking-[0.26em] text-ink-secondary">
+            ENERGY &amp; TRADING
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <span className={`inline-flex items-center gap-2.5 ${className}`}>
+      {mark}
+      <span className="leading-none text-left">
+        <span className="block text-sm font-medium tracking-[0.2em] text-ink-primary">
+          HESPERIA
+        </span>
+        <span className="mt-0.5 block text-[9px] font-medium tracking-[0.22em] text-ink-secondary">
+          ENERGY &amp; TRADING
+        </span>
+      </span>
+    </span>
   );
 }
