@@ -999,23 +999,19 @@ export function Slice1Workbench({ onBackToLanding }: Slice1WorkbenchProps) {
     <div className="sticky top-0 z-30">
       <header className="border-b border-border bg-surface/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-6 py-3 md:flex-row md:items-center md:justify-between md:gap-4">
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center">
             {onBackToLanding ? (
               <button
                 type="button"
                 data-testid="back-to-landing-btn"
                 onClick={onBackToLanding}
-                className="inline-flex items-center gap-2.5 whitespace-nowrap text-left text-sm font-semibold tracking-tight text-ink-primary transition-colors hover:text-brand-primary sm:text-base"
+                className="whitespace-nowrap rounded transition-opacity hover:opacity-80"
                 title="Return to Hesperia entry screen"
               >
-                <HesperiaLogo className="h-6 w-6 shrink-0 text-ink-primary" />
-                <span>HESPERIA ENERGY &amp; TRADING</span>
+                <HesperiaLogo variant="header" />
               </button>
             ) : (
-              <span className="inline-flex items-center gap-2.5 whitespace-nowrap text-sm font-semibold tracking-tight text-ink-primary sm:text-base">
-                <HesperiaLogo className="h-6 w-6 shrink-0 text-ink-primary" />
-                <span>HESPERIA ENERGY &amp; TRADING</span>
-              </span>
+              <HesperiaLogo variant="header" />
             )}
           </div>
 

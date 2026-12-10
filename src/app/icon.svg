@@ -1,17 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <rect x="2" y="2" width="60" height="60" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="2" />
-  <g transform="translate(5 5) scale(0.84375)" fill="#0F172A">
-    <path d="M20 6H44L48.5 16.5L32 22.5L15.5 16.5L20 6Z" />
-    <path d="M17.5 9.5L13.5 21.8L16.2 22.4L18.2 17.5L17.5 9.5Z" />
-    <rect x="9.5" y="23.8" width="10" height="4.2" rx="0.8" />
-    <path d="M11 30L15.2 30L8.8 37.5L11 30Z" />
-    <path d="M46.5 9.5L50.5 21.8L47.8 22.4L45.8 17.5L46.5 9.5Z" />
-    <rect x="44.5" y="23.8" width="10" height="4.2" rx="0.8" />
-    <path d="M53 30L48.8 30L55.2 37.5L53 30Z" />
-    <path
-      fill-rule="evenodd"
-      clip-rule="evenodd"
-      d="M18 20.5L32 25.5L46 20.5L46.6 22.2H43V29.5H49.2L54.5 39L47 53.5L32 58.5L17 53.5L9.5 39L14.8 29.5H21V22.2H17.4L18 20.5ZM32 46L26.5 49.5L23.5 43.5L25.5 34L29 37.5L30.8 29.5L36.5 36.5L36.2 40.5L39.5 38L40.5 43.5L37.5 49.5L32 46Z"
-    />
+  <g transform="translate(4 4) scale(0.875)" fill="#0F172A">
+    <path d="M32 13.5L38.5 28.5L58 37L39.5 33L32 27L24.5 33L6 37L25.5 28.5L32 13.5Z" />
+    <path d="M32 32.5L38 35.5L32 50.5L26 35.5L32 32.5Z" />
   </g>
 </svg>
