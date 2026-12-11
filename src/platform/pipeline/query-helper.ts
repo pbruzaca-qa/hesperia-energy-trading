@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { NextResponse } from "next/server";
 import { getDb, type HesperiaDb } from "@/db";
-import { recordAuditIndependent } from "@/platform/audit/audit-service";
+import {
+  recordAuditIndependent,
+  type AuditEntryInput,
+} from "@/platform/audit/audit-service";
 import {
   resolveAuthenticatedSession,
   type AuthenticatedContext,
@@ -14,20 +17,39 @@ import {
   type ResponseMeta,
   type SuccessEnvelope,
 } from "@/platform/http/envelope";
-import { evaluateQaFaultConfig } from "@/platform/qa-lab/fault-injection";
+import {
+  evaluateQaFaultConfig,
+  isStaleBalanceReadRoute,
+  type QaFaultEvaluation,
+} from "@/platform/qa-lab/fault-injection";
 
 export async function readJsonBody(
   request: Request,
   allowEmptyObject = false
 ): Promise<unknown> {
-  const rawText = await request.text();
-  if (rawText.trim() === "") {
-    return allowEmptyObject ? {} : null;
-  }
   try {
+    const rawText = await request.text();
+    if (rawText.trim() === "") {
+      return allowEmptyObject ? {} : null;
+    }
     return JSON.parse(rawText) as unknown;
   } catch {
     return null;
+  }
+}
+
+async function safeRecordAuditIndependent(
+  entry: AuditEntryInput,
+  db: HesperiaDb
+): Promise<void> {
+  try {
+    await recordAuditIndependent(entry, db);
+  } catch (auditErr) {
+    console.error("[hesperia:audit] Failed to persist query audit log", {
+      correlationId: entry.correlationId,
+      action: entry.action,
+      error: auditErr instanceof Error ? auditErr.message : "unknown",
+    });
   }
 }
 
@@ -42,12 +64,28 @@ export async function executeQuery<TOutput>(params: {
     db: HesperiaDb;
     ctx: AuthenticatedContext;
     correlationId: string;
+    qaEval: QaFaultEvaluation;
   }) => Promise<TOutput>;
 }): Promise<NextResponse<SuccessEnvelope<TOutput> | ErrorEnvelope>> {
-  const db = params.db ?? getDb();
   const correlationId =
     params.request.headers.get("X-Hesperia-Correlation-Id")?.trim() ||
     randomUUID();
+
+  let db: HesperiaDb;
+  try {
+    db = params.db ?? getDb();
+  } catch {
+    return buildErrorResponse({
+      status: 500,
+      code: "INTERNAL_ERROR",
+      message: "Database connection could not be initialized.",
+      meta: {
+        correlationId,
+        recordedAt: new Date().toISOString(),
+        qaInjectedFault: false,
+      },
+    });
+  }
 
   let ctx: AuthenticatedContext;
   try {
@@ -62,11 +100,10 @@ export async function executeQuery<TOutput>(params: {
         meta: {
           correlationId,
           recordedAt: new Date().toISOString(),
-          qaInjectedFault: false,
+          qaInjectedFault: err.qaInjectedFault,
         },
       });
     }
-
     return buildErrorResponse({
       status: 500,
       code: "INTERNAL_ERROR",
@@ -88,89 +125,93 @@ export async function executeQuery<TOutput>(params: {
     qaInjectedFault,
   });
 
-  const qaEval = await evaluateQaFaultConfig(
-    db,
-    ctx.workspace.id,
-    params.route
-  );
-
-  if (qaEval.shouldInjectHttpStatus !== null) {
-    const faultStatus = qaEval.shouldInjectHttpStatus;
-    const faultMsg = `QA Lab injected simulated HTTP ${faultStatus} fault on ${params.route}.`;
-
-    await recordAuditIndependent(
-      {
-        workspaceId: ctx.workspace.id,
-        resetEpoch: ctx.workspace.resetEpoch,
-        sessionId: ctx.session.id,
-        actorId: ctx.actor.id,
-        correlationId,
-        eventCategory: "QA_INJECTED_FAULT",
-        action: params.action,
-        entityType: params.entityType,
-        entityId: null,
-        beforeState: null,
-        afterState: { injectedHttpStatus: faultStatus, route: params.route },
-        outcome: "FAILED",
-        reason: faultMsg,
-        qaInjectedFault: true,
-        simulatedAt: ctx.workspace.simulatedNow,
-      },
-      db
-    );
-
-    return buildErrorResponse({
-      status: faultStatus,
-      code: "QA_INJECTED_FAULT",
-      message: faultMsg,
-      meta: baseMeta(true),
-    });
-  }
-
-  if (
-    params.requiredPermission &&
-    !ctx.permissions.has(params.requiredPermission)
-  ) {
-    const reason = `Actor ${ctx.actor.employeeCode} (${ctx.role.code}) lacks required permission: ${params.requiredPermission}.`;
-
-    await recordAuditIndependent(
-      {
-        workspaceId: ctx.workspace.id,
-        resetEpoch: ctx.workspace.resetEpoch,
-        sessionId: ctx.session.id,
-        actorId: ctx.actor.id,
-        correlationId,
-        eventCategory: "BUSINESS",
-        action: params.action,
-        entityType: params.entityType,
-        entityId: null,
-        beforeState: null,
-        afterState: {
-          roleCode: ctx.role.code,
-          requiredPermission: params.requiredPermission,
-        },
-        outcome: "REJECTED",
-        reason,
-        qaInjectedFault: false,
-        simulatedAt: ctx.workspace.simulatedNow,
-      },
-      db
-    );
-
-    return buildErrorResponse({
-      status: 403,
-      code: "FORBIDDEN_RBAC",
-      message: reason,
-      meta: baseMeta(false),
-    });
-  }
-
   try {
-    const data = await params.handler({ db, ctx, correlationId });
+    const qaEval = await evaluateQaFaultConfig(
+      db,
+      ctx.workspace.id,
+      params.route
+    );
+
+    if (qaEval.shouldInjectHttpStatus !== null) {
+      const faultStatus = qaEval.shouldInjectHttpStatus;
+      const faultMsg = `QA Lab injected simulated HTTP ${faultStatus} fault on ${params.route}.`;
+
+      await safeRecordAuditIndependent(
+        {
+          workspaceId: ctx.workspace.id,
+          resetEpoch: ctx.workspace.resetEpoch,
+          sessionId: ctx.session.id,
+          actorId: ctx.actor.id,
+          correlationId,
+          eventCategory: "QA_INJECTED_FAULT",
+          action: params.action,
+          entityType: params.entityType,
+          entityId: null,
+          beforeState: null,
+          afterState: { injectedHttpStatus: faultStatus, route: params.route },
+          outcome: "FAILED",
+          reason: faultMsg,
+          qaInjectedFault: true,
+          simulatedAt: ctx.workspace.simulatedNow,
+        },
+        db
+      );
+
+      return buildErrorResponse({
+        status: faultStatus,
+        code: "QA_INJECTED_FAULT",
+        message: faultMsg,
+        meta: baseMeta(true),
+      });
+    }
+
+    if (
+      params.requiredPermission &&
+      !ctx.permissions.has(params.requiredPermission)
+    ) {
+      const reason = `Actor ${ctx.actor.employeeCode} (${ctx.role.code}) lacks required permission: ${params.requiredPermission}.`;
+
+      await safeRecordAuditIndependent(
+        {
+          workspaceId: ctx.workspace.id,
+          resetEpoch: ctx.workspace.resetEpoch,
+          sessionId: ctx.session.id,
+          actorId: ctx.actor.id,
+          correlationId,
+          eventCategory: "BUSINESS",
+          action: params.action,
+          entityType: params.entityType,
+          entityId: null,
+          beforeState: null,
+          afterState: {
+            roleCode: ctx.role.code,
+            requiredPermission: params.requiredPermission,
+          },
+          outcome: "REJECTED",
+          reason,
+          qaInjectedFault: false,
+          simulatedAt: ctx.workspace.simulatedNow,
+        },
+        db
+      );
+
+      return buildErrorResponse({
+        status: 403,
+        code: "FORBIDDEN_RBAC",
+        message: reason,
+        meta: baseMeta(false),
+      });
+    }
+
+    const data = await params.handler({ db, ctx, correlationId, qaEval });
+    const staleReadInjected =
+      qaEval.shouldSimulateStaleBalance &&
+      isStaleBalanceReadRoute(params.route);
+
     return buildSuccessResponse({
       status: 200,
       data,
-      meta: baseMeta(false),
+      meta: baseMeta(staleReadInjected),
     });
   } catch (err) {
     if (err instanceof HesperiaAppError) {
@@ -182,7 +223,6 @@ export async function executeQuery<TOutput>(params: {
         meta: baseMeta(err.qaInjectedFault),
       });
     }
-
     return buildErrorResponse({
       status: 500,
       code: "INTERNAL_ERROR",

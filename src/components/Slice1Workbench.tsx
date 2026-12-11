@@ -766,17 +766,9 @@ export function Slice1Workbench({ onBackToLanding }: Slice1WorkbenchProps) {
     snapshot?.qaFaultConfig?.staleBalanceSimulation
   );
 
-  const displayedOilAvailableBpd = useMemo(() => {
-    if (!primaryOilUnit) return "—";
-    if (!staleBalanceActive) {
-      return formatBpd(primaryOilUnit.availableCapacityBpd);
-    }
-    const staleRaw =
-      primaryOilUnit.availableCapacityBpd === "47500.0000"
-        ? "49000.0000"
-        : "47500.0000";
-    return formatBpd(staleRaw);
-  }, [primaryOilUnit, staleBalanceActive]);
+  const displayedOilAvailableBpd = primaryOilUnit
+    ? formatBpd(primaryOilUnit.availableCapacityBpd)
+    : "—";
 
   const openAlarm = useMemo(
     () => snapshot?.alarms.find((a) => a.state !== "NORMAL") ?? null,

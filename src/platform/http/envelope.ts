@@ -61,21 +61,38 @@ export type ErrorEnvelope = {
   meta: ResponseMeta;
 };
 
-function sortJsonValue(value: unknown): unknown {
+function sanitizeJsonValue(value: unknown, seen = new WeakSet<object>()): unknown {
+  if (typeof value === "bigint") {
+    return value.toString();
+  }
   if (Array.isArray(value)) {
-    return value.map(sortJsonValue);
+    return value.map((item) => sanitizeJsonValue(item, seen));
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
   }
   if (value !== null && typeof value === "object") {
+    if (seen.has(value)) {
+      return "[Circular]";
+    }
+    seen.add(value);
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, v]) => v !== undefined)
       .sort(([a], [b]) => a.localeCompare(b));
     const sorted: Record<string, unknown> = {};
     for (const [k, v] of entries) {
-      sorted[k] = sortJsonValue(v);
+      sorted[k] = sanitizeJsonValue(v, seen);
     }
     return sorted;
   }
   return value;
+}
+
+function normalizeErrorStatus(status: number): number {
+  if (Number.isInteger(status) && status >= 400 && status <= 599) {
+    return status;
+  }
+  return 500;
 }
 
 export function computeCanonicalRequestHash(
@@ -84,7 +101,7 @@ export function computeCanonicalRequestHash(
 ): string {
   const canonical = JSON.stringify({
     route,
-    payload: sortJsonValue(payload ?? null),
+    payload: sanitizeJsonValue(payload ?? null),
   });
   return createHash("sha256").update(canonical).digest("hex");
 }
@@ -105,13 +122,21 @@ export function buildSuccessResponse<T>(params: {
   data: T;
   meta: ResponseMeta;
 }): NextResponse<SuccessEnvelope<T>> {
+  const safeStatus =
+    params.status !== undefined &&
+    Number.isInteger(params.status) &&
+    params.status >= 200 &&
+    params.status <= 299
+      ? params.status
+      : 200;
+
   return NextResponse.json(
     {
       data: params.data,
       meta: params.meta,
     },
     {
-      status: params.status ?? 200,
+      status: safeStatus,
       headers: buildResponseHeaders({
         correlationId: params.meta.correlationId,
         qaInjectedFault: params.meta.qaInjectedFault,
@@ -127,17 +152,23 @@ export function buildErrorResponse(params: {
   details?: unknown;
   meta: ResponseMeta;
 }): NextResponse<ErrorEnvelope> {
+  const safeStatus = normalizeErrorStatus(params.status);
+  const safeDetails =
+    params.details !== undefined
+      ? sanitizeJsonValue(params.details)
+      : undefined;
+
   return NextResponse.json(
     {
       error: {
         code: params.code,
         message: params.message,
-        ...(params.details !== undefined ? { details: params.details } : {}),
+        ...(safeDetails !== undefined ? { details: safeDetails } : {}),
       },
       meta: params.meta,
     },
     {
-      status: params.status,
+      status: safeStatus,
       headers: buildResponseHeaders({
         correlationId: params.meta.correlationId,
         qaInjectedFault: params.meta.qaInjectedFault,
