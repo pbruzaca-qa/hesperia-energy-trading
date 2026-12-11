@@ -10,8 +10,10 @@ export async function GET(request: Request) {
     action: "WORKSPACE_READ",
     entityType: "workspace",
     requiredPermission: "workspace:read",
-    handler: async ({ db, ctx }) => {
-      return readWorkspaceSnapshot(db, ctx);
+    handler: async ({ db, ctx, qaEval }) => {
+      return readWorkspaceSnapshot(db, ctx, {
+        simulateStaleBalance: qaEval.shouldSimulateStaleBalance,
+      });
     },
   });
 }

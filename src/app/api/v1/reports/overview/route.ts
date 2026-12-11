@@ -10,8 +10,10 @@ export async function GET(request: Request) {
     action: "REPORTS_OVERVIEW_READ",
     entityType: "report",
     requiredPermission: "reports:read",
-    handler: async ({ db, ctx }) => {
-      return buildWorkspaceBiReport(db, ctx);
+    handler: async ({ db, ctx, qaEval }) => {
+      return buildWorkspaceBiReport(db, ctx, {
+        simulateStaleBalance: qaEval.shouldSimulateStaleBalance,
+      });
     },
   });
 }

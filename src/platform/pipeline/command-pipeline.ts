@@ -7,6 +7,7 @@ import { idempotencyRecords } from "@/db/schema";
 import {
   recordAuditIndependent,
   recordAuditInTx,
+  type AuditEntryInput,
   type AuditEventCategory,
 } from "@/platform/audit/audit-service";
 import {
@@ -22,7 +23,11 @@ import {
   type ResponseMeta,
   type SuccessEnvelope,
 } from "@/platform/http/envelope";
-import { evaluateQaFaultConfig } from "@/platform/qa-lab/fault-injection";
+import {
+  evaluateQaFaultConfig,
+  isStaleBalanceCommandRoute,
+  type QaFaultEvaluation,
+} from "@/platform/qa-lab/fault-injection";
 
 export type CommandAuditMetadata = {
   action: string;
@@ -67,13 +72,43 @@ function computeIdempotencyAdvisoryLockKey(
   return digest.readBigInt64BE(0).toString();
 }
 
+async function safeRecordAuditIndependent(
+  entry: AuditEntryInput,
+  db: HesperiaDb
+): Promise<void> {
+  try {
+    await recordAuditIndependent(entry, db);
+  } catch (auditErr) {
+    console.error("[hesperia:audit] Failed to persist independent audit log", {
+      correlationId: entry.correlationId,
+      action: entry.action,
+      error: auditErr instanceof Error ? auditErr.message : "unknown",
+    });
+  }
+}
+
 export async function executeCommand<TInput, TOutput>(
   params: ExecuteCommandParams<TInput, TOutput>
 ): Promise<NextResponse<SuccessEnvelope<TOutput> | ErrorEnvelope>> {
-  const db = params.db ?? getDb();
   const correlationId =
     params.request.headers.get("X-Hesperia-Correlation-Id")?.trim() ||
     randomUUID();
+
+  let db: HesperiaDb;
+  try {
+    db = params.db ?? getDb();
+  } catch {
+    return buildErrorResponse({
+      status: 500,
+      code: "INTERNAL_ERROR",
+      message: "Database connection could not be initialized.",
+      meta: {
+        correlationId,
+        recordedAt: new Date().toISOString(),
+        qaInjectedFault: false,
+      },
+    });
+  }
 
   let ctx: AuthenticatedContext;
   try {
@@ -88,11 +123,10 @@ export async function executeCommand<TInput, TOutput>(
         meta: {
           correlationId,
           recordedAt: new Date().toISOString(),
-          qaInjectedFault: false,
+          qaInjectedFault: err.qaInjectedFault,
         },
       });
     }
-
     return buildErrorResponse({
       status: 500,
       code: "INTERNAL_ERROR",
@@ -114,130 +148,170 @@ export async function executeCommand<TInput, TOutput>(
     qaInjectedFault,
   });
 
-  // 1. QA Lab Fault Injection check (exempt routes are automatically skipped)
-  const qaEval = await evaluateQaFaultConfig(
-    db,
-    ctx.workspace.id,
-    params.route
-  );
-
-  if (qaEval.shouldInjectHttpStatus !== null) {
-    const faultStatus = qaEval.shouldInjectHttpStatus;
-    const faultMsg = `QA Lab injected simulated HTTP ${faultStatus} fault on ${params.route}.`;
-
-    await recordAuditIndependent(
-      {
-        workspaceId: ctx.workspace.id,
-        resetEpoch: ctx.workspace.resetEpoch,
-        sessionId: ctx.session.id,
-        actorId: ctx.actor.id,
-        correlationId,
-        eventCategory: "QA_INJECTED_FAULT",
-        action: params.action,
-        entityType: params.entityType,
-        entityId: null,
-        beforeState: null,
-        afterState: { injectedHttpStatus: faultStatus, route: params.route },
-        outcome: "FAILED",
-        reason: faultMsg,
-        qaInjectedFault: true,
-        simulatedAt: ctx.workspace.simulatedNow,
-      },
-      db
-    );
-
-    return buildErrorResponse({
-      status: faultStatus,
-      code: "QA_INJECTED_FAULT",
-      message: faultMsg,
-      meta: baseMeta(true),
-    });
-  }
-
-  // 2. Server-side Zod validation (always enforced regardless of client bypass flag)
-  const parsed = params.inputSchema.safeParse(params.rawInput);
-  if (!parsed.success) {
-    const issues = parsed.error.issues.map((issue) => ({
-      path: issue.path.join("."),
-      message: issue.message,
-    }));
-
-    await recordAuditIndependent(
-      {
-        workspaceId: ctx.workspace.id,
-        resetEpoch: ctx.workspace.resetEpoch,
-        sessionId: ctx.session.id,
-        actorId: ctx.actor.id,
-        correlationId,
-        eventCategory: "BUSINESS",
-        action: params.action,
-        entityType: params.entityType,
-        entityId: null,
-        beforeState: null,
-        afterState: { validationIssues: issues },
-        outcome: "REJECTED",
-        reason: "Server-side validation failed.",
-        qaInjectedFault: false,
-        simulatedAt: ctx.workspace.simulatedNow,
-      },
-      db
-    );
-
-    return buildErrorResponse({
-      status: 422,
-      code: "VALIDATION_ERROR",
-      message: "Request payload failed server-side validation.",
-      details: issues,
-      meta: baseMeta(false),
-    });
-  }
-
-  // 3. Server-side RBAC check
-  if (
-    params.requiredPermission &&
-    !ctx.permissions.has(params.requiredPermission)
-  ) {
-    const reason = `Actor ${ctx.actor.employeeCode} (${ctx.role.code}) lacks required permission: ${params.requiredPermission}.`;
-
-    await recordAuditIndependent(
-      {
-        workspaceId: ctx.workspace.id,
-        resetEpoch: ctx.workspace.resetEpoch,
-        sessionId: ctx.session.id,
-        actorId: ctx.actor.id,
-        correlationId,
-        eventCategory: "BUSINESS",
-        action: params.action,
-        entityType: params.entityType,
-        entityId: null,
-        beforeState: null,
-        afterState: {
-          roleCode: ctx.role.code,
-          requiredPermission: params.requiredPermission,
-        },
-        outcome: "REJECTED",
-        reason,
-        qaInjectedFault: false,
-        simulatedAt: ctx.workspace.simulatedNow,
-      },
-      db
-    );
-
-    return buildErrorResponse({
-      status: 403,
-      code: "FORBIDDEN_RBAC",
-      message: reason,
-      meta: baseMeta(false),
-    });
-  }
-
-  // 4 & 5. Atomic Idempotency (advisory-locked inside TX) + Business TX + ACID audit
-  const idempotencyKey = params.request.headers.get("Idempotency-Key")?.trim();
-  const requestHash = computeCanonicalRequestHash(params.route, parsed.data);
-  const idempotencyBypassActive =
-    Boolean(idempotencyKey) && qaEval.disableIdempotency;
-
   try {
+    // 1. QA Lab Fault Injection check (exempt routes are automatically skipped)
+    const qaEval: QaFaultEvaluation = await evaluateQaFaultConfig(
+      db,
+      ctx.workspace.id,
+      params.route
+    );
+
+    if (qaEval.shouldInjectHttpStatus !== null) {
+      const faultStatus = qaEval.shouldInjectHttpStatus;
+      const faultMsg = `QA Lab injected simulated HTTP ${faultStatus} fault on ${params.route}.`;
+
+      await safeRecordAuditIndependent(
+        {
+          workspaceId: ctx.workspace.id,
+          resetEpoch: ctx.workspace.resetEpoch,
+          sessionId: ctx.session.id,
+          actorId: ctx.actor.id,
+          correlationId,
+          eventCategory: "QA_INJECTED_FAULT",
+          action: params.action,
+          entityType: params.entityType,
+          entityId: null,
+          beforeState: null,
+          afterState: { injectedHttpStatus: faultStatus, route: params.route },
+          outcome: "FAILED",
+          reason: faultMsg,
+          qaInjectedFault: true,
+          simulatedAt: ctx.workspace.simulatedNow,
+        },
+        db
+      );
+
+      return buildErrorResponse({
+        status: faultStatus,
+        code: "QA_INJECTED_FAULT",
+        message: faultMsg,
+        meta: baseMeta(true),
+      });
+    }
+
+    // 2. Server-side Zod validation (always enforced regardless of client bypass flag)
+    const parsed = params.inputSchema.safeParse(params.rawInput);
+    if (!parsed.success) {
+      const issues = parsed.error.issues.map((issue) => ({
+        path: issue.path.join("."),
+        message: issue.message,
+      }));
+
+      await safeRecordAuditIndependent(
+        {
+          workspaceId: ctx.workspace.id,
+          resetEpoch: ctx.workspace.resetEpoch,
+          sessionId: ctx.session.id,
+          actorId: ctx.actor.id,
+          correlationId,
+          eventCategory: "BUSINESS",
+          action: params.action,
+          entityType: params.entityType,
+          entityId: null,
+          beforeState: null,
+          afterState: { validationIssues: issues },
+          outcome: "REJECTED",
+          reason: "Server-side validation failed.",
+          qaInjectedFault: false,
+          simulatedAt: ctx.workspace.simulatedNow,
+        },
+        db
+      );
+
+      return buildErrorResponse({
+        status: 422,
+        code: "VALIDATION_ERROR",
+        message: "Request payload failed server-side validation.",
+        details: issues,
+        meta: baseMeta(false),
+      });
+    }
+
+    // 3. Server-side RBAC check
+    if (
+      params.requiredPermission &&
+      !ctx.permissions.has(params.requiredPermission)
+    ) {
+      const reason = `Actor ${ctx.actor.employeeCode} (${ctx.role.code}) lacks required permission: ${params.requiredPermission}.`;
+
+      await safeRecordAuditIndependent(
+        {
+          workspaceId: ctx.workspace.id,
+          resetEpoch: ctx.workspace.resetEpoch,
+          sessionId: ctx.session.id,
+          actorId: ctx.actor.id,
+          correlationId,
+          eventCategory: "BUSINESS",
+          action: params.action,
+          entityType: params.entityType,
+          entityId: null,
+          beforeState: null,
+          afterState: {
+            roleCode: ctx.role.code,
+            requiredPermission: params.requiredPermission,
+          },
+          outcome: "REJECTED",
+          reason,
+          qaInjectedFault: false,
+          simulatedAt: ctx.workspace.simulatedNow,
+        },
+        db
+      );
+
+      return buildErrorResponse({
+        status: 403,
+        code: "FORBIDDEN_RBAC",
+        message: reason,
+        meta: baseMeta(false),
+      });
+    }
+
+    // 4. QA Lab Stale Balance validation guard on balance-sensitive commands
+    if (
+      qaEval.shouldSimulateStaleBalance &&
+      isStaleBalanceCommandRoute(params.route)
+    ) {
+      const staleReason = `QA Lab simulated stale balance validation conflict on ${params.route}: cached balance differs from current transactional state.`;
+
+      await safeRecordAuditIndependent(
+        {
+          workspaceId: ctx.workspace.id,
+          resetEpoch: ctx.workspace.resetEpoch,
+          sessionId: ctx.session.id,
+          actorId: ctx.actor.id,
+          correlationId,
+          eventCategory: "QA_INJECTED_FAULT",
+          action: params.action,
+          entityType: params.entityType,
+          entityId: null,
+          beforeState: null,
+          afterState: {
+            errorCode: "STATE_CONFLICT",
+            staleBalanceSimulation: true,
+            route: params.route,
+          },
+          outcome: "REJECTED",
+          reason: staleReason,
+          qaInjectedFault: true,
+          simulatedAt: ctx.workspace.simulatedNow,
+        },
+        db
+      );
+
+      return buildErrorResponse({
+        status: 409,
+        code: "STATE_CONFLICT",
+        message: staleReason,
+        meta: baseMeta(true),
+      });
+    }
+
+    // 5. Atomic Idempotency (advisory-locked inside TX) + Business TX + ACID audit
+    const idempotencyKey = params.request.headers.get("Idempotency-Key")?.trim();
+    const requestHash = computeCanonicalRequestHash(params.route, parsed.data);
+    const idempotencyBypassActive =
+      Boolean(idempotencyKey) && qaEval.disableIdempotency;
+
     const txOutcome = await db.transaction(async (tx) => {
       if (idempotencyKey && !qaEval.disableIdempotency) {
         const lockKey = computeIdempotencyAdvisoryLockKey(
@@ -345,7 +419,7 @@ export async function executeCommand<TInput, TOutput>(
     return buildSuccessResponse(txOutcome);
   } catch (err) {
     if (err instanceof HesperiaAppError) {
-      await recordAuditIndependent(
+      await safeRecordAuditIndependent(
         {
           workspaceId: ctx.workspace.id,
           resetEpoch: ctx.workspace.resetEpoch,
@@ -381,7 +455,7 @@ export async function executeCommand<TInput, TOutput>(
     const safeErrorMessage =
       err instanceof Error ? err.message : "Unexpected server execution failure.";
 
-    await recordAuditIndependent(
+    await safeRecordAuditIndependent(
       {
         workspaceId: ctx.workspace.id,
         resetEpoch: ctx.workspace.resetEpoch,

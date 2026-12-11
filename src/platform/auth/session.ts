@@ -17,6 +17,7 @@ import {
 
 export const SESSION_COOKIE_NAME = "hesperia_session";
 export const SESSION_TTL_HOURS = 24;
+export const MIN_SESSION_SECRET_LENGTH = 32;
 
 export type AuthenticatedContext = {
   session: {
@@ -53,14 +54,20 @@ export type AuthenticatedContext = {
   permissions: Set<string>;
 };
 
-function getSessionSecret(): string {
-  const secret = process.env.SESSION_SECRET?.trim();
-  if (!secret || secret.length < 16) {
+export function validateSessionSecret(
+  rawSecret: string | undefined = process.env.SESSION_SECRET
+): string {
+  const secret = rawSecret?.trim();
+  if (!secret || secret.length < MIN_SESSION_SECRET_LENGTH) {
     throw new Error(
-      "SESSION_SECRET environment variable must be configured with at least 16 characters."
+      `SESSION_SECRET environment variable must be configured with at least ${MIN_SESSION_SECRET_LENGTH} characters.`
     );
   }
   return secret;
+}
+
+function getSessionSecret(): string {
+  return validateSessionSecret(process.env.SESSION_SECRET);
 }
 
 export function isQaAutomationTokenAllowed(): boolean {
@@ -115,7 +122,6 @@ export function extractSessionTokenFromRequest(request: Request): {
     if (qaHeader) {
       return { token: qaHeader, source: "qa_header" };
     }
-
     const authHeader = request.headers.get("Authorization")?.trim();
     if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
       const bearer = authHeader.slice(7).trim();

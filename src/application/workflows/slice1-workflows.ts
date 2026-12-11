@@ -1,3 +1,7 @@
+import {
+  computeDeterministicStaleBpd,
+  computeDeterministicStaleExposureMinor,
+} from "@/platform/qa-lab/fault-injection";
 import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import type { HesperiaDb, HesperiaTransaction } from "@/db";
@@ -80,7 +84,8 @@ function criticalityToLevel(
 
 export async function readWorkspaceSnapshot(
   db: HesperiaDb,
-  ctx: AuthenticatedContext
+  ctx: AuthenticatedContext,
+  options?: { simulateStaleBalance?: boolean }
 ) {
   const wsId = ctx.workspace.id;
 
@@ -415,6 +420,32 @@ export async function readWorkspaceSnapshot(
     };
   });
 
+  const effectiveOilUnits = options?.simulateStaleBalance
+    ? oilUnitRows.map((u) => ({
+        ...u,
+        availableCapacityBpd: computeDeterministicStaleBpd(
+          u.availableCapacityBpd
+        ),
+      }))
+    : oilUnitRows;
+
+  const effectiveCounterparties = options?.simulateStaleBalance
+    ? counterpartyRows.map((c) => ({
+        ...c,
+        creditExposureMinor: computeDeterministicStaleExposureMinor(
+          c.creditExposureMinor
+        ),
+      }))
+    : counterpartyRows;
+
+  const effectiveBudgets = options?.simulateStaleBalance
+    ? budgetRows.map((b) => ({
+        ...b,
+        committedMinor: 0,
+        actualMinor: 0,
+      }))
+    : budgetRows;
+
   return {
     workspace: ctx.workspace,
     activeSession: {
@@ -434,7 +465,7 @@ export async function readWorkspaceSnapshot(
     alarmEvents: alarmEventRows,
     workOrders: workOrderRows,
     availabilityEvents: availabilityRows,
-    oilUnits: oilUnitRows,
+    oilUnits: effectiveOilUnits,
     oilTanks: oilTankRows,
     oilMovements: oilMovementRows,
     gasStreams: gasStreamRows,
@@ -445,7 +476,7 @@ export async function readWorkspaceSnapshot(
     inspections: inspectionRows,
     preventivePlans: preventivePlanRows,
     temporalEvents: temporalEventRows,
-    counterparties: counterpartyRows,
+    counterparties: effectiveCounterparties,
     marketIndices: marketIndexRows,
     contracts: contractRows,
     trades: tradeRows,
@@ -453,7 +484,7 @@ export async function readWorkspaceSnapshot(
     fxRates: fxRateRows,
     chartOfAccounts: accountRows,
     costCenters: costCenterRows,
-    budgets: budgetRows,
+    budgets: effectiveBudgets,
     settlements: settlementRows,
     invoices: invoiceRows,
     payments: paymentRows,

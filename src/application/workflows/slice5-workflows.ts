@@ -1,3 +1,7 @@
+import {
+  computeDeterministicStaleBpd,
+  computeDeterministicStaleExposureMinor,
+} from "@/platform/qa-lab/fault-injection";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { HesperiaDb, HesperiaTransaction } from "@/db";
@@ -1088,7 +1092,8 @@ export async function recordQaExecution(params: {
 
 export async function buildWorkspaceBiReport(
   db: HesperiaDb,
-  ctx: AuthenticatedContext
+  ctx: AuthenticatedContext,
+  options?: { simulateStaleBalance?: boolean }
 ) {
   const wsId = ctx.workspace.id;
 
@@ -1178,7 +1183,6 @@ export async function buildWorkspaceBiReport(
     periodStart,
     periodEnd,
   });
-
   const operatingHours = Math.max(0, 720 - downtimeHours);
   const correctiveOrders = woRows.filter((w) => w.orderType === "CORRECTIVE");
   const completedCorrective = correctiveOrders.filter(
@@ -1200,10 +1204,35 @@ export async function buildWorkspaceBiReport(
     (s, l) => s + l.creditMinor,
     0
   );
-
   const lowStockParts = partRows.filter(
     (p) => Number(p.stockQuantity) <= Number(p.minStockQuantity)
   );
+
+  const effectiveOilUnits = options?.simulateStaleBalance
+    ? oilUnitRows.map((u) => ({
+        ...u,
+        availableCapacityBpd: computeDeterministicStaleBpd(
+          u.availableCapacityBpd
+        ),
+      }))
+    : oilUnitRows;
+
+  const effectiveCounterparties = options?.simulateStaleBalance
+    ? cpRows.map((c) => ({
+        ...c,
+        creditExposureMinor: computeDeterministicStaleExposureMinor(
+          c.creditExposureMinor
+        ),
+      }))
+    : cpRows;
+
+  const effectiveBudgets = options?.simulateStaleBalance
+    ? budgetRows.map((b) => ({
+        ...b,
+        committedMinor: 0,
+        actualMinor: 0,
+      }))
+    : budgetRows;
 
   const digest = createHash("sha256")
     .update(
@@ -1228,15 +1257,15 @@ export async function buildWorkspaceBiReport(
       mttr: reliability.mttr,
     },
     domains: {
-      oilNominalBpd: oilUnitRows.reduce(
+      oilNominalBpd: effectiveOilUnits.reduce(
         (s, u) => s + Number(u.nominalCapacityBpd),
         0
       ),
-      oilAvailableBpd: oilUnitRows.reduce(
+      oilAvailableBpd: effectiveOilUnits.reduce(
         (s, u) => s + Number(u.availableCapacityBpd),
         0
       ),
-      oilRealizedBpd: oilUnitRows.reduce(
+      oilRealizedBpd: effectiveOilUnits.reduce(
         (s, u) => s + Number(u.realizedProductionBpd),
         0
       ),
@@ -1264,7 +1293,7 @@ export async function buildWorkspaceBiReport(
           ["CONFIRMED", "ALLOCATED", "DELIVERED"].includes(t.status)
         )
         .reduce((s, t) => s + t.notionalMinor, 0),
-      counterpartyExposureMinor: cpRows.reduce(
+      counterpartyExposureMinor: effectiveCounterparties.reduce(
         (s, c) => s + c.creditExposureMinor,
         0
       ),
@@ -1277,15 +1306,18 @@ export async function buildWorkspaceBiReport(
       ledgerDebitMinor: totalDebitMinor,
       ledgerCreditMinor: totalCreditMinor,
       ledgerBalanced: totalDebitMinor === totalCreditMinor,
-      budgetAllocatedMinor: budgetRows.reduce(
+      budgetAllocatedMinor: effectiveBudgets.reduce(
         (s, b) => s + b.allocatedMinor,
         0
       ),
-      budgetCommittedMinor: budgetRows.reduce(
+      budgetCommittedMinor: effectiveBudgets.reduce(
         (s, b) => s + b.committedMinor,
         0
       ),
-      budgetActualMinor: budgetRows.reduce((s, b) => s + b.actualMinor, 0),
+      budgetActualMinor: effectiveBudgets.reduce(
+        (s, b) => s + b.actualMinor,
+        0
+      ),
     },
     supplyChain: {
       sparePartsCount: partRows.length,

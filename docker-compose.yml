@@ -1,0 +1,40 @@
+services:
+  postgres-dev:
+    image: postgres:16-alpine
+    container_name: hesperia-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hesperia
+      POSTGRES_PASSWORD: hesperia_local_dev_password
+      POSTGRES_DB: hesperia_dev
+    ports:
+      - "55432:5432"
+    volumes:
+      - hesperia_pg_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hesperia -d hesperia_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: hesperia-postgres-test
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hesperia
+      POSTGRES_PASSWORD: hesperia_local_dev_password
+      POSTGRES_DB: hesperia_test
+    ports:
+      - "55433:5432"
+    volumes:
+      - hesperia_pg_test:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hesperia -d hesperia_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  hesperia_pg_dev:
+  hesperia_pg_test:

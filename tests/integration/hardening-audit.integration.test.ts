@@ -3,9 +3,11 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getTestDb, getTestPgPool } from "@/db";
 import {
+  auditLogs,
   contracts,
   oilMovements,
   oilTanks,
+  qaFaultConfigs,
   telemetryReadings,
   workspaces,
 } from "@/db/schema";
@@ -19,11 +21,13 @@ import {
   deliverSchedule,
   reviewTrade,
 } from "@/application/workflows/slice3-workflows";
+import { buildWorkspaceBiReport } from "@/application/workflows/slice5-workflows";
 import {
   bootstrapVisitorWorkspaceSession,
   resolveAuthenticatedSession,
 } from "@/platform/auth/session";
 import { executeCommand } from "@/platform/pipeline/command-pipeline";
+import { executeQuery } from "@/platform/pipeline/query-helper";
 import { calculateOilThermalCorrection } from "@/platform/precision-kernel";
 
 if (typeof process.loadEnvFile === "function") {
@@ -34,7 +38,7 @@ if (typeof process.loadEnvFile === "function") {
   }
 }
 
-describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF & BUY Capacity Gate", () => {
+describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF, BUY Capacity, Stale Balance & Pipeline Exceptions", () => {
   const createdWorkspaceIds: string[] = [];
   let prevQaTokenEnv: string | undefined;
 
@@ -59,10 +63,11 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF & BUY 
   function qaRequest(
     url: string,
     token: string,
-    extraHeaders?: Record<string, string>
+    extraHeaders?: Record<string, string>,
+    method: "POST" | "GET" = "POST"
   ): Request {
     return new Request(url, {
-      method: "POST",
+      method,
       headers: {
         "Content-Type": "application/json",
         "X-Hesperia-QA-Token": token,
@@ -155,14 +160,12 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF & BUY 
       const distinctReadingIds = new Set(bodies.map((b) => b.data.reading.id));
       expect(distinctReadingIds.size).toBe(1);
 
-      // 12 baseline readings + exactly 1 new reading
       const readings = await db
         .select()
         .from(telemetryReadings)
         .where(eq(telemetryReadings.workspaceId, boot.workspaceId));
       expect(readings.length).toBe(13);
 
-      // Same Idempotency-Key with divergent payload must still return 409 IDEMPOTENCY_CONFLICT
       const conflictRes = await executeCommand({
         db,
         request: qaRequest("http://localhost/api/v1/telemetry", boot.rawToken, {
@@ -232,7 +235,6 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF & BUY 
         qaRequest("http://localhost/api/v1/workspace", boot.rawToken)
       );
 
-      // 1. Create a 60F reference tank and verify deliverSchedule computes thermal correction
       const [tank60F] = await db
         .insert(oilTanks)
         .values({
@@ -328,7 +330,6 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF & BUY 
       expect(mov60F?.volume15cBbl).toBe(expectedThermal.volume15cBbl.toFixed(4));
       expect(mov60F?.volume15cBbl).not.toBe(mov60F?.volume60fBbl);
 
-      // 2. BUY capacity ceiling guard in allocateScheduleFromTrade & deliverSchedule -> 422
       const [buyContract] = await db
         .insert(contracts)
         .values({
@@ -354,7 +355,6 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF & BUY 
         throw new Error("Failed to create BUY contract.");
       }
 
-      // TNK-NORTE-01 has capacity 100,000 bbl and physical 45,000 bbl (headroom = 55,000 bbl)
       const overBuyTrade = await db.transaction((tx) =>
         createTrade({
           tx,
@@ -392,7 +392,6 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF & BUY 
         )
       ).rejects.toMatchObject({ status: 422, code: "VALIDATION_ERROR" });
 
-      // Valid BUY allocation of 40,000 bbl leaves 15,000 bbl headroom; second 20,000 bbl BUY must reject 422
       const buyTrade1 = await db.transaction((tx) =>
         createTrade({
           tx,
@@ -464,7 +463,6 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF & BUY 
         )
       ).rejects.toMatchObject({ status: 422, code: "VALIDATION_ERROR" });
 
-      // Simulate physical tank inventory rising to 70,000 bbl before delivery -> deliverSchedule 422
       await db
         .update(oilTanks)
         .set({ physicalVolumeBbl: "70000.0000" })
@@ -483,6 +481,162 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF & BUY 
           })
         )
       ).rejects.toMatchObject({ status: 422, code: "VALIDATION_ERROR" });
+    },
+    30_000
+  );
+
+  it(
+    "enforces deterministic, traceable staleBalanceSimulation on backend reads & writes and contains unexpected pipeline exceptions",
+    async () => {
+      const db = getTestDb();
+      const boot = await bootstrapVisitorWorkspaceSession(db, {
+        isQaAutomation: true,
+      });
+      createdWorkspaceIds.push(boot.workspaceId);
+
+      // Enable staleBalanceSimulation in QA Lab config
+      await db
+        .update(qaFaultConfigs)
+        .set({ staleBalanceSimulation: true, version: 2 })
+        .where(eq(qaFaultConfigs.workspaceId, boot.workspaceId));
+
+      // 1. Stale read on /api/v1/workspace
+      const wsRes = await executeQuery({
+        db,
+        request: qaRequest(
+          "http://localhost/api/v1/workspace",
+          boot.rawToken,
+          undefined,
+          "GET"
+        ),
+        route: "/api/v1/workspace",
+        action: "WORKSPACE_READ",
+        entityType: "workspace",
+        requiredPermission: "workspace:read",
+        handler: async ({ db: qDb, ctx, qaEval }) =>
+          readWorkspaceSnapshot(qDb, ctx, {
+            simulateStaleBalance: qaEval.shouldSimulateStaleBalance,
+          }),
+      });
+      expect(wsRes.status).toBe(200);
+      expect(wsRes.headers.get("X-Hesperia-QA-Injected")).toBe("true");
+      const wsJson = (await wsRes.json()) as {
+        data: {
+          oilUnits: Array<{ availableCapacityBpd: string }>;
+          counterparties: Array<{ creditExposureMinor: number }>;
+        };
+        meta: { qaInjectedFault: boolean };
+      };
+      expect(wsJson.meta.qaInjectedFault).toBe(true);
+      expect(wsJson.data.oilUnits[0]?.availableCapacityBpd).toBe("47500.0000");
+      expect(wsJson.data.counterparties[0]?.creditExposureMinor).toBe(500_000);
+
+      // 2. Stale read on /api/v1/reports/overview
+      const biRes = await executeQuery({
+        db,
+        request: qaRequest(
+          "http://localhost/api/v1/reports/overview",
+          boot.rawToken,
+          undefined,
+          "GET"
+        ),
+        route: "/api/v1/reports/overview",
+        action: "REPORTS_OVERVIEW_READ",
+        entityType: "report",
+        requiredPermission: "reports:read",
+        handler: async ({ db: qDb, ctx, qaEval }) =>
+          buildWorkspaceBiReport(qDb, ctx, {
+            simulateStaleBalance: qaEval.shouldSimulateStaleBalance,
+          }),
+      });
+      expect(biRes.status).toBe(200);
+      expect(biRes.headers.get("X-Hesperia-QA-Injected")).toBe("true");
+      const biJson = (await biRes.json()) as {
+        data: {
+          domains: { oilAvailableBpd: number };
+          tradingAndFinance: { counterpartyExposureMinor: number };
+        };
+      };
+      expect(biJson.data.domains.oilAvailableBpd).toBe(47500);
+      expect(biJson.data.tradingAndFinance.counterpartyExposureMinor).toBe(
+        1_000_000
+      );
+
+      // 3. Stale validation rejection (409 STATE_CONFLICT + audit log) on balance-sensitive command
+      const staleCmdRes = await executeCommand({
+        db,
+        request: qaRequest(
+          "http://localhost/api/v1/finance/settlements",
+          boot.rawToken
+        ),
+        route: "/api/v1/finance/settlements",
+        action: "FINANCE_SETTLEMENT_FINALIZE",
+        entityType: "settlement",
+        requiredPermission: "finance:settle",
+        inputSchema: z.object({ scheduleId: z.string() }),
+        rawInput: { scheduleId: "sched-1" },
+        handler: async () => ({
+          status: 201,
+          data: {},
+          audit: {
+            action: "FINANCE_SETTLEMENT_FINALIZE",
+            entityType: "settlement",
+            entityId: null,
+            beforeState: null,
+            afterState: null,
+          },
+        }),
+      });
+      expect(staleCmdRes.status).toBe(409);
+      expect(staleCmdRes.headers.get("X-Hesperia-QA-Injected")).toBe("true");
+      const staleBody = (await staleCmdRes.json()) as {
+        error: { code: string };
+        meta: { qaInjectedFault: boolean };
+      };
+      expect(staleBody.error.code).toBe("STATE_CONFLICT");
+      expect(staleBody.meta.qaInjectedFault).toBe(true);
+
+      // Disable staleBalanceSimulation and verify unexpected internal exception safety (Item 1.2)
+      await db
+        .update(qaFaultConfigs)
+        .set({ staleBalanceSimulation: false, version: 3 })
+        .where(eq(qaFaultConfigs.workspaceId, boot.workspaceId));
+
+      const unexpectedRes = await executeCommand({
+        db,
+        request: qaRequest("http://localhost/api/v1/telemetry", boot.rawToken),
+        route: "/api/v1/telemetry",
+        action: "TELEMETRY_READING_RECORD",
+        entityType: "telemetry_reading",
+        requiredPermission: "telemetry:write",
+        inputSchema: z.object({ probe: z.string() }),
+        rawInput: { probe: "boom" },
+        handler: async () => {
+          throw new Error("Sensitive internal DB socket trace secret=xyz");
+        },
+      });
+      expect(unexpectedRes.status).toBe(500);
+      const unexpectedBody = (await unexpectedRes.json()) as {
+        error: { code: string; message: string };
+        meta: { correlationId: string };
+      };
+      expect(unexpectedBody.error.code).toBe("INTERNAL_ERROR");
+      expect(unexpectedBody.error.message).not.toContain("secret=xyz");
+      expect(unexpectedBody.meta.correlationId).toBeTruthy();
+
+      const faultAudits = await db
+        .select()
+        .from(auditLogs)
+        .where(eq(auditLogs.workspaceId, boot.workspaceId));
+      expect(
+        faultAudits.some((a) => a.eventCategory === "QA_INJECTED_FAULT")
+      ).toBe(true);
+      expect(
+        faultAudits.some(
+          (a) =>
+            a.eventCategory === "UNEXPECTED_FAULT" && a.outcome === "FAILED"
+        )
+      ).toBe(true);
     },
     30_000
   );
