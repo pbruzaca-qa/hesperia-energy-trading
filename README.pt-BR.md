@@ -29,7 +29,7 @@ integrado e **Chaos Monkey / QA Lab**.
 - **Etapa 8 — Vertical Slice 4 (Financeiro: Liquidação, Faturamento, Pagamentos, Razão Contábil, Câmbio e Orçamentos):** `IMPLEMENTED`
 - **Etapa 8 — Vertical Slice 5 (Supply Chain, Governança, Modo Exploratório, Execuções de QA e Reporting/BI):** `IMPLEMENTED`
 - **Etapa 9 — Hardening, Pirâmide Automatizada de QA e CI/CD:** `IMPLEMENTED` (interface `Light Precision`, identidade SVG Kibisis, `QA Study Hub` em 7 seções, `Chaos Monkey` com `staleBalanceSimulation`, idempotência atômica via `pg_advisory_xact_lock`, guarda de 32 caracteres em `SESSION_SECRET`, cobertura negativa completa de rotas HTTP nos Slices 1–5, suítes `k6` de carga com 20 VUs e contenção, setup Docker reproduzível e esteiras CI no GitHub Actions).
-- **Hardening de Publicação em Produção (`v1.0.2`):** `IMPLEMENTED` (cabeçalhos HTTP de segurança no `next.config.ts`, página de erro `500` sem exposição de stack trace, rate limiting e limpeza por TTL de 7 dias em `POST /api/v1/session/bootstrap`, Open Graph / ícone Apple / `robots.txt` / `sitemap.xml`, `SiteFooter` com aviso de cookies, `LICENSE`, README bilíngue e `docs/PRODUCTION_RUNBOOK.md`).
+- **Hardening de Publicação e Refinos em Produção (`v1.0.2`–`v1.0.3`):** `IMPLEMENTED` (cabeçalhos HTTP de segurança no `next.config.ts`, página de erro `500` sem exposição de stack trace, rate limiting e limpeza por TTL de 7 dias em `POST /api/v1/session/bootstrap`, Open Graph / ícone Apple / `robots.txt` / `sitemap.xml`, `SiteFooter` com aviso de cookies, contraste WCAG AA `#0369A1`, lazy loading do `WorkspaceShell`, `LICENSE`, README bilíngue e `docs/PRODUCTION_RUNBOOK.md`).
 
 ## Pirâmide Automatizada de QA e CI/CD
 
