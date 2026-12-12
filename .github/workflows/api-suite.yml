@@ -1,0 +1,167 @@
+name: API & Quality Suite (Vitest)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SESSION_SECRET: hesperia-ci-session-secret-minimum-32-chars-2026
+  QA_AUTOMATION_TOKEN_ENABLED: "false"
+  CI: "true"
+
+jobs:
+  api-tests:
+    name: API, Unit & Integration Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hesperia
+          POSTGRES_PASSWORD: hesperia_ci_password
+          POSTGRES_DB: hesperia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hesperia -d hesperia_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://hesperia:hesperia_ci_password@127.0.0.1:5432/hesperia_test
+      TEST_DATABASE_URL: postgresql://hesperia:hesperia_ci_password@127.0.0.1:5432/hesperia_test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          mkdir -p reports
+
+      - name: Run Drizzle migrations
+        run: npm run db:migrate
+
+      - name: Typecheck
+        id: typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        id: lint
+        run: npm run lint
+
+      - name: Unit tests (Vitest)
+        id: unit
+        run: npx vitest run tests/unit --reporter=default --reporter=json --outputFile=reports/unit-summary.json
+
+      - name: Integration tests (PostgreSQL + HTTP Routes)
+        id: integration
+        run: npx vitest run tests/integration --reporter=default --reporter=json --outputFile=reports/integration-summary.json
+
+      - name: Publish API & Quality Execution Summary
+        if: always()
+        shell: bash
+        env:
+          STATUS_TYPECHECK: ${{ steps.typecheck.outcome }}
+          STATUS_LINT: ${{ steps.lint.outcome }}
+          STATUS_UNIT: ${{ steps.unit.outcome }}
+          STATUS_INTEGRATION: ${{ steps.integration.outcome }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+
+            function loadReport(file) {
+              if (!fs.existsSync(file)) return null;
+              return JSON.parse(fs.readFileSync(file, "utf8"));
+            }
+
+            const unit = loadReport("reports/unit-summary.json");
+            const integ = loadReport("reports/integration-summary.json");
+
+            const unitTotal = unit?.numTotalTests ?? 0;
+            const unitPassed = unit?.numPassedTests ?? 0;
+            const unitFailed = unit?.numFailedTests ?? 0;
+            const unitFiles = unit?.numTotalTestSuites ?? 0;
+
+            const intTotal = integ?.numTotalTests ?? 0;
+            const intPassed = integ?.numPassedTests ?? 0;
+            const intFailed = integ?.numFailedTests ?? 0;
+            const intFiles = integ?.numTotalTestSuites ?? 0;
+
+            const totalTests = unitTotal + intTotal;
+            const totalPassed = unitPassed + intPassed;
+            const totalFailed = unitFailed + intFailed;
+            const totalFiles = unitFiles + intFiles;
+            const passRate = totalTests > 0 ? ((totalPassed / totalTests) * 100).toFixed(1) : "0.0";
+            const filled = totalTests > 0 ? Math.round((totalPassed / totalTests) * 12) : 0;
+            const bar = "█".repeat(filled) + "░".repeat(12 - filled);
+
+            const badge = process.env.JOB_STATUS === "success" ? "PASSED" : "FAILED";
+            const fmtResult = (s) => (s === "success" ? "PASS" : s === "skipped" ? "SKIP" : "FAIL");
+
+            let md = `## API & Quality CI (Vitest) — Execution Summary · ${badge}\n\n`;
+            md += `**Suites:** \`tests/unit\` (${unitFiles} files) + \`tests/integration\` (${intFiles} files) · **Database:** PostgreSQL 16 (Drizzle)\n\n`;
+            md += "| Total Files | Total Tests | Passed | Failed | Pass Rate |\n";
+            md += "| ---: | ---: | ---: | ---: | ---: |\n";
+            md += `| ${totalFiles} | ${totalTests} | ${totalPassed} | ${totalFailed} | ${passRate}% |\n\n`;
+            md += "### Execution Health\n\n";
+            md += `\`${bar}\` **${passRate}%** — ${totalPassed}/${totalTests} tests passed · ${totalFailed} failed\n\n`;
+
+            md += "### Suite Breakdown\n\n";
+            md += "| Layer | File | Passed | Total | Duration (ms) | Result |\n";
+            md += "| :--- | :--- | ---: | ---: | ---: | :--- |\n";
+
+            for (const [layer, report] of [["Unit", unit], ["Integration", integ]]) {
+              for (const suite of report?.testResults ?? []) {
+                const fname = path.basename(suite.name || "unknown");
+                const assertions = suite.assertionResults || [];
+                const passed = assertions.filter((a) => a.status === "passed").length;
+                const total = assertions.length;
+                const dur = suite.endTime && suite.startTime ? Math.round(suite.endTime - suite.startTime) : 0;
+                const st = suite.status === "passed" ? "PASS" : "FAIL";
+                md += `| ${layer} | \`${fname}\` | ${passed} | ${total} | ${dur} | ${st} |\n`;
+              }
+            }
+
+            md += "\n### Pipeline Stages\n\n";
+            md += "| Stage | Result | Scope |\n";
+            md += "| :--- | :--- | :--- |\n";
+            md += "| Install Dependencies | PASS | `npm ci` |\n";
+            md += "| Drizzle Migrations | PASS | `npm run db:migrate` |\n";
+            md += `| Typecheck | ${fmtResult(process.env.STATUS_TYPECHECK)} | \`tsc --noEmit\` |\n`;
+            md += `| Lint | ${fmtResult(process.env.STATUS_LINT)} | \`eslint .\` |\n`;
+            md += `| Unit Suite | ${fmtResult(process.env.STATUS_UNIT)} | \`tests/unit\` |\n`;
+            md += `| Integration Suite | ${fmtResult(process.env.STATUS_INTEGRATION)} | \`tests/integration\` |\n\n`;
+
+            md += "### Evidence & Artifacts\n\n";
+            md += "- Artifact: `api-test-reports` (`reports/unit-summary.json`, `reports/integration-summary.json`, 14d retention)\n";
+
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+          '
+
+      - name: Upload API & Quality Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-test-reports
+          path: reports/
+          retention-days: 14

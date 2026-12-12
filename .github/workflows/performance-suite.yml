@@ -1,0 +1,219 @@
+name: Performance Suite (k6)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SESSION_SECRET: hesperia-ci-session-secret-minimum-32-chars-2026
+  QA_AUTOMATION_TOKEN_ENABLED: "false"
+  CI: "true"
+
+jobs:
+  k6-tests:
+    name: k6 Performance & Contention Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hesperia
+          POSTGRES_PASSWORD: hesperia_ci_password
+          POSTGRES_DB: hesperia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hesperia -d hesperia_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://hesperia:hesperia_ci_password@127.0.0.1:5432/hesperia_test
+      TEST_DATABASE_URL: postgresql://hesperia:hesperia_ci_password@127.0.0.1:5432/hesperia_test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          mkdir -p reports
+
+      - name: Run Drizzle migrations
+        run: npm run db:migrate
+
+      - name: Production build
+        id: build
+        run: npm run build
+
+      - name: Setup k6
+        id: k6_setup
+        uses: grafana/setup-k6-action@v1
+
+      - name: Run k6 Smoke, Load & Contention suites
+        id: k6_run
+        shell: bash
+        run: |
+          npm run start > reports/next-server.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          curl -fsS http://127.0.0.1:3000/api/health > /dev/null
+          k6 run --summary-export=reports/k6-smoke.json tests/k6/smoke.js
+          k6 run --summary-export=reports/k6-load.json tests/k6/load.js
+          k6 run --summary-export=reports/k6-contention.json tests/k6/contention.js
+
+      - name: Publish Performance Execution Summary
+        if: always()
+        shell: bash
+        env:
+          STATUS_BUILD: ${{ steps.build.outcome }}
+          STATUS_K6: ${{ steps.k6_run.outcome }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          node -e '
+            const fs = require("fs");
+
+            const scenarios = [
+              { label: "Smoke (Health + Bootstrap + Read)", script: "tests/k6/smoke.js", file: "reports/k6-smoke.json" },
+              { label: "Load (3 VUs Telemetry Flow)", script: "tests/k6/load.js", file: "reports/k6-load.json" },
+              { label: "Contention (5 VUs SELECT FOR UPDATE)", script: "tests/k6/contention.js", file: "reports/k6-contention.json" },
+            ];
+
+            let totalReqs = 0;
+            let totalPasses = 0;
+            let totalFails = 0;
+            let totalHttpFails = 0;
+            let totalDurationMs = 0;
+            let thresholdBreaches = 0;
+            const rows = [];
+
+            for (const sc of scenarios) {
+              if (!fs.existsSync(sc.file)) {
+                rows.push({ ...sc, missing: true });
+                continue;
+              }
+              const s = JSON.parse(fs.readFileSync(sc.file, "utf8"));
+              const m = s.metrics || {};
+              const reqs = m.http_reqs?.count ?? 0;
+              const passes = m.checks?.passes ?? 0;
+              const fails = m.checks?.fails ?? 0;
+              const httpFailCount = m.http_req_failed?.passes ?? 0;
+              const httpFailRate = m.http_req_failed?.value ?? 0;
+              const d = m.http_req_duration || {};
+              const iterAvg = m.iteration_duration?.avg ?? 0;
+              const iters = m.iterations?.count ?? 0;
+              totalDurationMs += iterAvg * iters;
+
+              let breached = false;
+              for (const metric of Object.values(m)) {
+                for (const th of Object.values(metric.thresholds || {})) {
+                  if (th === false) breached = true;
+                }
+              }
+              if (breached) thresholdBreaches += 1;
+
+              totalReqs += reqs;
+              totalPasses += passes;
+              totalFails += fails;
+              totalHttpFails += httpFailCount;
+
+              rows.push({
+                ...sc,
+                missing: false,
+                reqs,
+                passes,
+                fails,
+                httpFailRate,
+                avg: d.avg,
+                med: d.med,
+                p90: d["p(90)"],
+                p95: d["p(95)"],
+                max: d.max,
+                thresholds: breached ? "FAIL" : "PASS",
+              });
+            }
+
+            const totalChecks = totalPasses + totalFails;
+            const checkRate = totalChecks > 0 ? ((totalPasses / totalChecks) * 100).toFixed(1) : "0.0";
+            const errRate = totalReqs > 0 ? ((totalHttpFails / totalReqs) * 100).toFixed(2) + "%" : "0.00%";
+            const filled = totalChecks > 0 ? Math.round((totalPasses / totalChecks) * 12) : 0;
+            const bar = "█".repeat(filled) + "░".repeat(12 - filled);
+
+            const contentionRow = rows.find((r) => r.script.includes("contention"));
+            const loadRow = rows.find((r) => r.script.includes("load"));
+            const loadP95 = loadRow?.p95 != null ? loadRow.p95.toFixed(1) + "ms" : "n/a";
+            const contP95 = contentionRow?.p95 != null ? contentionRow.p95.toFixed(1) + "ms" : "n/a";
+
+            const badge = process.env.JOB_STATUS === "success" ? "PASSED" : "FAILED";
+            const fmtResult = (s) => (s === "success" ? "PASS" : s === "skipped" ? "SKIP" : "FAIL");
+            const ms = (v) => (v != null ? v.toFixed(1) + "ms" : "n/a");
+
+            let md = `## Performance CI (k6) — Execution Summary · ${badge}\n\n`;
+            md += "**Suites:** `smoke.js`, `load.js`, `contention.js` · **Peak VUs:** 5 · **Scenarios:** 3 (Smoke / Load / `SELECT FOR UPDATE` Contention)\n\n";
+            md += "| Total Requests | Checks Passed | Error Rate | Load p95 | Contention p95 | Threshold Breaches |\n";
+            md += "| ---: | :--- | ---: | ---: | ---: | ---: |\n";
+            md += `| ${totalReqs} | ${checkRate}% (${totalPasses}/${totalChecks}) | ${errRate} | ${loadP95} | ${contP95} | ${thresholdBreaches} |\n\n`;
+            md += "### Execution Health\n\n";
+            md += `\`${bar}\` **${checkRate}%** — ${totalPasses}/${totalChecks} checks passed · ${thresholdBreaches} threshold breaches\n\n`;
+
+            md += "### Latency Breakdown by Scenario\n\n";
+            md += "| Scenario | Reqs | Checks | Avg | Med | p90 | p95 | Max | Thresholds |\n";
+            md += "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |\n";
+            for (const r of rows) {
+              if (r.missing) {
+                md += `| ${r.label} | - | - | - | - | - | - | - | NOT RUN |\n`;
+              } else {
+                md += `| ${r.label} | ${r.reqs} | ${r.passes}/${r.passes + r.fails} | ${ms(r.avg)} | ${ms(r.med)} | ${ms(r.p90)} | ${ms(r.p95)} | ${ms(r.max)} | ${r.thresholds} |\n`;
+              }
+            }
+
+            md += "\n### Pipeline Stages\n\n";
+            md += "| Stage | Result | Scope |\n";
+            md += "| :--- | :--- | :--- |\n";
+            md += "| Install Dependencies | PASS | `npm ci` |\n";
+            md += "| Drizzle Migrations | PASS | `npm run db:migrate` |\n";
+            md += `| Production Build | ${fmtResult(process.env.STATUS_BUILD)} | \`next build\` |\n`;
+            md += "| k6 Setup | PASS | `grafana/setup-k6-action` |\n";
+            md += `| Server Health Check | ${fmtResult(process.env.STATUS_K6)} | \`GET /api/health\` |\n`;
+            md += `| k6 Suites | ${fmtResult(process.env.STATUS_K6)} | \`smoke.js\`, \`load.js\`, \`contention.js\` |\n\n`;
+
+            md += "### Evidence & Artifacts\n\n";
+            md += "- Artifact: `k6-performance-reports` (`reports/k6-*.json`, `reports/next-server.log`, 14d retention)\n";
+
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+          '
+
+      - name: Upload k6 Performance Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-performance-reports
+          path: |
+            reports/k6-*.json
+            reports/next-server.log
+          retention-days: 14

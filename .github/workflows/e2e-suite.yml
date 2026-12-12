@@ -1,0 +1,164 @@
+name: E2E Suite (Playwright)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SESSION_SECRET: hesperia-ci-session-secret-minimum-32-chars-2026
+  QA_AUTOMATION_TOKEN_ENABLED: "false"
+  CI: "true"
+
+jobs:
+  e2e-tests:
+    name: E2E Suite (Playwright Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hesperia
+          POSTGRES_PASSWORD: hesperia_ci_password
+          POSTGRES_DB: hesperia_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hesperia -d hesperia_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: postgresql://hesperia:hesperia_ci_password@127.0.0.1:5432/hesperia_test
+      TEST_DATABASE_URL: postgresql://hesperia:hesperia_ci_password@127.0.0.1:5432/hesperia_test
+      PLAYWRIGHT_JSON_OUTPUT_NAME: reports/e2e-summary.json
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          mkdir -p reports
+
+      - name: Run Drizzle migrations
+        run: npm run db:migrate
+
+      - name: Production build
+        id: build
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        id: pw_install
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite
+        id: e2e
+        run: npx playwright test --reporter=list,html,json
+
+      - name: Publish E2E Execution Summary
+        if: always()
+        shell: bash
+        env:
+          STATUS_BUILD: ${{ steps.build.outcome }}
+          STATUS_E2E: ${{ steps.e2e.outcome }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+
+            const report = fs.existsSync("reports/e2e-summary.json")
+              ? JSON.parse(fs.readFileSync("reports/e2e-summary.json", "utf8"))
+              : null;
+
+            const stats = report?.stats || {};
+            const expected = stats.expected ?? 0;
+            const unexpected = stats.unexpected ?? 0;
+            const flaky = stats.flaky ?? 0;
+            const skipped = stats.skipped ?? 0;
+            const total = expected + unexpected + flaky + skipped;
+            const durSec = stats.duration ? (stats.duration / 1000).toFixed(1) + "s" : "n/a";
+            const passRate = total > 0 ? ((expected / total) * 100).toFixed(1) : "0.0";
+            const filled = total > 0 ? Math.round((expected / total) * 12) : 0;
+            const bar = "█".repeat(filled) + "░".repeat(12 - filled);
+
+            const badge = process.env.JOB_STATUS === "success" ? "PASSED" : "FAILED";
+            const fmtResult = (s) => (s === "success" ? "PASS" : s === "skipped" ? "SKIP" : "FAIL");
+
+            function collectSpecs(suite, rows) {
+              for (const spec of suite.specs || []) {
+                const test = spec.tests?.[0];
+                const result = test?.results?.[0];
+                rows.push({
+                  file: path.basename(spec.file || suite.file || "unknown"),
+                  title: spec.title || "E2E Spec",
+                  status: spec.ok ? "PASS" : "FAIL",
+                  durationMs: result?.duration ?? 0,
+                });
+              }
+              for (const child of suite.suites || []) {
+                collectSpecs(child, rows);
+              }
+            }
+
+            const rows = [];
+            for (const s of report?.suites || []) {
+              collectSpecs(s, rows);
+            }
+
+            let md = `## E2E CI (Playwright) — Execution Summary · ${badge}\n\n`;
+            md += "**Browser:** Chromium (headless) · **Target:** `next start` (`http://127.0.0.1:3000`)\n\n";
+            md += "| Total Specs | Passed | Failed | Flaky | Duration |\n";
+            md += "| ---: | ---: | ---: | ---: | ---: |\n";
+            md += `| ${total} | ${expected} | ${unexpected} | ${flaky} | ${durSec} |\n\n`;
+            md += "### Execution Health\n\n";
+            md += `\`${bar}\` **${passRate}%** — ${expected}/${total} E2E flows passed · ${unexpected} failed\n\n`;
+
+            md += "### Spec Breakdown\n\n";
+            md += "| File | Scenario | Duration (s) | Status |\n";
+            md += "| :--- | :--- | ---: | :--- |\n";
+            for (const r of rows) {
+              md += `| \`${r.file}\` | ${r.title} | ${(r.durationMs / 1000).toFixed(1)} | ${r.status} |\n`;
+            }
+
+            md += "\n### Pipeline Stages\n\n";
+            md += "| Stage | Result | Scope |\n";
+            md += "| :--- | :--- | :--- |\n";
+            md += "| Install Dependencies | PASS | `npm ci` |\n";
+            md += "| Drizzle Migrations | PASS | `npm run db:migrate` |\n";
+            md += `| Production Build | ${fmtResult(process.env.STATUS_BUILD)} | \`next build\` |\n`;
+            md += "| Browser Setup | PASS | `playwright install chromium` |\n";
+            md += `| E2E Suite | ${fmtResult(process.env.STATUS_E2E)} | \`tests/e2e/slice1..slice5\` |\n\n`;
+
+            md += "### Evidence & Artifacts\n\n";
+            md += "- Artifact: `playwright-e2e-reports` (`playwright-report/`, `reports/e2e-summary.json`, 14d retention)\n";
+
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+          '
+
+      - name: Upload Playwright E2E Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-reports
+          path: |
+            playwright-report/
+            reports/e2e-summary.json
+          retention-days: 14
