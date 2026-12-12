@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getDb } from "@/db";
 import {
+  enforceBootstrapRateLimit,
+  maybePurgeExpiredWorkspaces,
+} from "@/platform/auth/bootstrap-guard";
+import {
   bootstrapVisitorWorkspaceSession,
   buildSessionCookieHeader,
   isQaAutomationTokenAllowed,
@@ -43,10 +47,32 @@ export async function POST(request: Request) {
   const wantsQaToken = Boolean(parsed.data.isQaAutomation);
 
   try {
-    const result = await bootstrapVisitorWorkspaceSession(getDb(), {
+    const db = getDb();
+    const rateCheck = await enforceBootstrapRateLimit(db, request);
+
+    if (!rateCheck.allowed) {
+      const response = buildErrorResponse({
+        status: 429,
+        code: "RATE_LIMIT_EXCEEDED",
+        message:
+          rateCheck.reason ??
+          "Too many workspace bootstrap attempts. Please wait and try again.",
+        meta: {
+          correlationId,
+          recordedAt: new Date().toISOString(),
+          qaInjectedFault: false,
+        },
+      });
+      response.headers.set("Retry-After", String(rateCheck.retryAfterSeconds));
+      return response;
+    }
+
+    const result = await bootstrapVisitorWorkspaceSession(db, {
       isQaAutomation: wantsQaToken,
       correlationId,
     });
+
+    await maybePurgeExpiredWorkspaces(db);
 
     const response = buildSuccessResponse({
       status: 201,

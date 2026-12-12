@@ -2,15 +2,44 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-const FOOTER_IMPACT_PHRASE =
-  "Precision-driven energy simulation and quality engineering.";
-const GITHUB_REPOSITORY_URL =
-  "https://github.com/pbruzaca-qa/hesperia-energy-trading";
+const SITE_URL = "https://hesperia-energy-trading.vercel.app";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Hesperia Energy & Trading",
   description:
-    "Simulated International Energy Enterprise Platform & Transversal QA System Under Test",
+    "Simulated international Oil, Gas, Power, Energy Trading, Double-Entry Finance, Supply Chain & Governance platform with ISA-18.2 SCADA alarms, Chaos Lab fault injection, and QA Study Hub.",
+  applicationName: "Hesperia Energy & Trading",
+  keywords: [
+    "Quality Assurance",
+    "System Under Test",
+    "Energy Trading",
+    "SCADA ISA-18.2",
+    "Chaos Engineering",
+    "Playwright",
+    "Grafana k6",
+    "Next.js",
+    "PostgreSQL",
+  ],
+  authors: [{ name: "pbruzaca-qa", url: "https://github.com/pbruzaca-qa" }],
+  alternates: {
+    canonical: SITE_URL,
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: SITE_URL,
+    siteName: "Hesperia Energy & Trading",
+    title: "Hesperia Energy & Trading — Enterprise SUT & QA Lab",
+    description:
+      "Simulated Oil, Gas, Power, Energy Trading, Double-Entry Finance & Governance SUT with ISA-18.2 SCADA interlocks, concurrency control, Chaos Lab, and QA Study Hub.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Hesperia Energy & Trading — Enterprise SUT & QA Lab",
+    description:
+      "Simulated Oil, Gas, Power, Energy Trading, Double-Entry Finance & Governance SUT with ISA-18.2 SCADA interlocks and Chaos Lab.",
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -23,23 +52,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         >
           Skip to main content
         </a>
-
         <div className="flex flex-1 flex-col">{children}</div>
-
-        <footer className="border-t border-border bg-surface">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-4 text-xs text-ink-secondary">
-            <span>© 2026 • Hesperia Energy &amp; Trading</span>
-            <span className="text-ink-muted">{FOOTER_IMPACT_PHRASE}</span>
-            <a
-              href={GITHUB_REPOSITORY_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium text-brand-primary hover:text-brand-hover hover:underline"
-            >
-              GitHub
-            </a>
-          </div>
-        </footer>
       </body>
     </html>
   );
