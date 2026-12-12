@@ -18,14 +18,14 @@ const config: Config = {
           muted: "#64748B",
         },
         brand: {
-          primary: "#0284C7",
-          hover: "#0369A1",
+          primary: "#0369A1",
+          hover: "#075985",
         },
         semantic: {
           ok: "#059669",
           warn: "#D97706",
           danger: "#DC2626",
-          info: "#0284C7",
+          info: "#0369A1",
         },
       },
       fontFamily: {
