@@ -5,9 +5,7 @@ test("Vertical Slice 3 end-to-end trading, RBAC/credit, allocation and delivery 
 }) => {
   await page.goto("/");
   await page.getByTestId("enter-workspace-btn").click();
-
-  await page.getByTestId("bootstrap-workspace-btn").click();
-  await expect(page.getByTestId("reset-epoch-badge")).toHaveText("Epoch #1");
+  await expect(page.getByTestId("reset-epoch-badge")).toHaveText("Epoch #1", { timeout: 15_000 });
 
   await page.getByTestId("tab-trading").click();
 

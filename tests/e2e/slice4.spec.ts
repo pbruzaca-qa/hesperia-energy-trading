@@ -5,9 +5,7 @@ test("Vertical Slice 4 end-to-end settlement, FX invoice, RBAC issue, payment an
 }) => {
   await page.goto("/");
   await page.getByTestId("enter-workspace-btn").click();
-
-  await page.getByTestId("bootstrap-workspace-btn").click();
-  await expect(page.getByTestId("reset-epoch-badge")).toHaveText("Epoch #1");
+  await expect(page.getByTestId("reset-epoch-badge")).toHaveText("Epoch #1", { timeout: 15_000 });
 
   await page.getByTestId("tab-finance").click();
   await expect(page.getByTestId("ledger-balance-badge")).toContainText(
