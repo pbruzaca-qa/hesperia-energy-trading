@@ -2,11 +2,6 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-const FOOTER_IMPACT_PHRASE =
-  "Precision-driven energy simulation and quality engineering.";
-const GITHUB_REPOSITORY_URL =
-  "https://github.com/pbruzaca-qa/hesperia-energy-trading";
-
 export const metadata: Metadata = {
   title: "Hesperia Energy & Trading",
   description:
@@ -23,23 +18,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         >
           Skip to main content
         </a>
-
         <div className="flex flex-1 flex-col">{children}</div>
-
-        <footer className="border-t border-border bg-surface">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-4 text-xs text-ink-secondary">
-            <span>© 2026 • Hesperia Energy &amp; Trading</span>
-            <span className="text-ink-muted">{FOOTER_IMPACT_PHRASE}</span>
-            <a
-              href={GITHUB_REPOSITORY_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium text-brand-primary hover:text-brand-hover hover:underline"
-            >
-              GitHub
-            </a>
-          </div>
-        </footer>
       </body>
     </html>
   );

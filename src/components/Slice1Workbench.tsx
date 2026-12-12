@@ -2,6 +2,19 @@
 
 import { HesperiaLogo } from "./HesperiaLogo";
 import {
+  IconActivity,
+  IconAlertTriangle,
+  IconCheckCircle,
+  IconPlayBolt,
+  IconRefresh,
+  IconRotateCcw,
+  IconShieldCheck,
+  IconUserBadge,
+  IconWrench,
+  IconXCircle,
+} from "./HesperiaIcons";
+import { SiteFooter } from "./SiteFooter";
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -1139,9 +1152,10 @@ const autoBootstrapAttemptedRef = useRef(false);
             data-testid="reset-workspace-btn"
             onClick={handleResetWorkspace}
             disabled={busyAction !== null}
-            className="pointer-events-auto rounded-full border border-semantic-danger/40 bg-surface/95 px-3.5 py-1.5 text-xs font-semibold text-semantic-danger shadow-sm backdrop-blur-sm transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-semantic-danger/40 bg-surface/95 px-3.5 py-1.5 text-xs font-semibold text-semantic-danger shadow-sm backdrop-blur-sm transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Reset Baseline (Admin Only)
+            <IconRotateCcw className="h-3.5 w-3.5" />
+            <span>Reset Baseline (Admin Only)</span>
           </button>
         ) : null}
       </div>
@@ -1162,6 +1176,7 @@ const autoBootstrapAttemptedRef = useRef(false);
             </p>
           </section>
         </main>
+        <SiteFooter variant="static" />
         <QaStudyHub
           isOpen={studyHubOpen}
           activeSection={studyHubSection}
@@ -1222,6 +1237,7 @@ const autoBootstrapAttemptedRef = useRef(false);
           </section>
           <HealthCheckBadge />
         </main>
+        <SiteFooter variant="static" />
         <QaStudyHub
           isOpen={studyHubOpen}
           activeSection={studyHubSection}
@@ -1405,9 +1421,10 @@ const autoBootstrapAttemptedRef = useRef(false);
                   busyAction !== null ||
                   selectedActorId === snapshot.activeSession.activeActorId
                 }
-                className="rounded-md bg-brand-primary px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-md bg-brand-primary px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Switch Persona
+                <IconUserBadge className="h-3.5 w-3.5" />
+                <span>Switch Persona</span>
               </button>
             </div>
           </div>
@@ -1583,18 +1600,30 @@ const autoBootstrapAttemptedRef = useRef(false);
                           data-testid="alarm-ack-btn"
                           onClick={() => handleAlarmTransition("ACKNOWLEDGE")}
                           disabled={busyAction !== null}
-                          className="rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
                         >
-                          Acknowledge
+                          <IconCheckCircle className="h-3.5 w-3.5 text-brand-primary" />
+                          <span>Acknowledge</span>
+                        </button>
+                     <button
+                          type="button"
+                          data-testid="alarm-ack-btn"
+                          onClick={() => handleAlarmTransition("ACKNOWLEDGE")}
+                          disabled={busyAction !== null}
+                          className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
+                        >
+                          <IconCheckCircle className="h-3.5 w-3.5 text-brand-primary" />
+                          <span>Acknowledge</span>
                         </button>
                         <button
                           type="button"
                           data-testid="alarm-clear-btn"
                           onClick={() => handleAlarmTransition("CLEAR")}
                           disabled={busyAction !== null}
-                          className="rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
                         >
-                          Clear
+                          <IconShieldCheck className="h-3.5 w-3.5 text-semantic-ok" />
+                          <span>Clear</span>
                         </button>
                       </div>
                     </div>
@@ -1810,15 +1839,18 @@ const autoBootstrapAttemptedRef = useRef(false);
                   ) : null}
 
                   <div className="mt-4">
-                    <button
+                 <button
                       type="submit"
                       data-testid="submit-telemetry-btn"
                       disabled={busyAction !== null}
-                      className="rounded-md bg-brand-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-brand-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
                     >
-                      {busyAction === "Record Telemetry Reading"
-                        ? "Recording..."
-                        : "Submit Reading"}
+                      <IconActivity className="h-4 w-4" />
+                      <span>
+                        {busyAction === "Record Telemetry Reading"
+                          ? "Recording..."
+                          : "Submit Reading"}
+                      </span>
                     </button>
                   </div>
                 </form>
@@ -1994,9 +2026,10 @@ const autoBootstrapAttemptedRef = useRef(false);
                       type="submit"
                       data-testid="create-wo-btn"
                       disabled={busyAction !== null}
-                      className="rounded-md bg-brand-primary px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-brand-primary px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
                     >
-                      Create Work Order
+                      <IconWrench className="h-4 w-4" />
+                      <span>Create Work Order</span>
                     </button>
                   </div>
                 </form>
@@ -2080,9 +2113,10 @@ const autoBootstrapAttemptedRef = useRef(false);
                                         handleReviewWorkOrder(wo, "APPROVE")
                                       }
                                       disabled={busyAction !== null}
-                                      className="rounded border border-semantic-ok/40 bg-emerald-50 px-2 py-1 font-medium text-semantic-ok hover:bg-emerald-100 disabled:opacity-50"
+                                      className="inline-flex items-center gap-1 rounded border border-semantic-ok/40 bg-emerald-50 px-2 py-1 font-medium text-semantic-ok hover:bg-emerald-100 disabled:opacity-50"
                                     >
-                                      Approve
+                                      <IconCheckCircle className="h-3.5 w-3.5" />
+                                      <span>Approve</span>
                                     </button>
                                     <button
                                       type="button"
@@ -2091,9 +2125,10 @@ const autoBootstrapAttemptedRef = useRef(false);
                                         handleReviewWorkOrder(wo, "REJECT")
                                       }
                                       disabled={busyAction !== null}
-                                      className="rounded border border-semantic-danger/40 bg-red-50 px-2 py-1 font-medium text-semantic-danger hover:bg-red-100 disabled:opacity-50"
+                                      className="inline-flex items-center gap-1 rounded border border-semantic-danger/40 bg-red-50 px-2 py-1 font-medium text-semantic-danger hover:bg-red-100 disabled:opacity-50"
                                     >
-                                      Reject
+                                      <IconXCircle className="h-3.5 w-3.5" />
+                                      <span>Reject</span>
                                     </button>
                                   </>
                                 ) : null}
@@ -2103,9 +2138,10 @@ const autoBootstrapAttemptedRef = useRef(false);
                                     data-testid="wo-execute-btn"
                                     onClick={() => handleExecuteWorkOrder(wo)}
                                     disabled={busyAction !== null}
-                                    className="rounded bg-brand-primary px-2.5 py-1 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
+                                    className="inline-flex items-center gap-1 rounded bg-brand-primary px-2.5 py-1 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
                                   >
-                                    Execute
+                                    <IconPlayBolt className="h-3.5 w-3.5" />
+                                    <span>Execute</span>
                                   </button>
                                 ) : null}
                                 {wo.status === "IN_EXECUTION" ? (
@@ -2114,9 +2150,10 @@ const autoBootstrapAttemptedRef = useRef(false);
                                     data-testid="wo-complete-btn"
                                     onClick={() => handleCompleteWorkOrder(wo)}
                                     disabled={busyAction !== null}
-                                    className="rounded border border-semantic-ok/40 bg-emerald-50 px-2.5 py-1 font-medium text-semantic-ok hover:bg-emerald-100 disabled:opacity-50"
+                                    className="inline-flex items-center gap-1 rounded border border-semantic-ok/40 bg-emerald-50 px-2.5 py-1 font-medium text-semantic-ok hover:bg-emerald-100 disabled:opacity-50"
                                   >
-                                    Complete
+                                    <IconShieldCheck className="h-3.5 w-3.5" />
+                                    <span>Complete</span>
                                   </button>
                                 ) : null}
                               </div>
@@ -2362,18 +2399,20 @@ const autoBootstrapAttemptedRef = useRef(false);
                         data-testid="qa-apply-btn"
                         onClick={() => handleSaveQaLabConfig(false)}
                         disabled={busyAction !== null}
-                        className="rounded-md bg-brand-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-brand-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-hover disabled:opacity-50"
                       >
-                        Apply Chaos Config
+                        <IconAlertTriangle className="h-3.5 w-3.5" />
+                        <span>Apply Chaos Config</span>
                       </button>
                       <button
                         type="button"
                         data-testid="qa-clear-btn"
                         onClick={() => handleSaveQaLabConfig(true)}
                         disabled={busyAction !== null}
-                        className="rounded-md border border-border bg-surface-muted px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-muted px-3 py-1.5 text-xs font-medium text-ink-primary hover:bg-border/40 disabled:opacity-50"
                       >
-                        Clear All Faults
+                        <IconShieldCheck className="h-3.5 w-3.5 text-semantic-ok" />
+                        <span>Clear All Faults</span>
                       </button>
                     </div>
                   </div>
@@ -2408,9 +2447,10 @@ const autoBootstrapAttemptedRef = useRef(false);
                               : undefined
                           )
                         }
-                        className="rounded border border-border bg-surface-muted px-2.5 py-1 font-medium text-ink-primary hover:bg-border/40"
+                      className="inline-flex items-center gap-1 rounded border border-border bg-surface-muted px-2.5 py-1 font-medium text-ink-primary hover:bg-border/40"
                       >
-                        Refresh
+                        <IconRefresh className="h-3.5 w-3.5" />
+                        <span>Refresh</span>
                       </button>
                     </div>
                   </div>
@@ -2477,7 +2517,7 @@ const autoBootstrapAttemptedRef = useRef(false);
         {/* Discrete PostgreSQL Infrastructure Probe (Workspace footer area) */}
         <HealthCheckBadge />
       </main>
-
+<SiteFooter variant="static" />
       <QaStudyHub
         isOpen={studyHubOpen}
         activeSection={studyHubSection}

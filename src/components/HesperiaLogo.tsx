@@ -9,7 +9,7 @@ export function HesperiaLogo({
 }: HesperiaLogoProps) {
   const iconClass =
     variant === "hero"
-      ? "h-32 w-32 sm:h-36 sm:w-36 drop-shadow-[0_10px_16px_rgba(15,23,42,0.14)]"
+      ? "h-40 w-40 sm:h-48 sm:w-48 drop-shadow-[0_12px_20px_rgba(15,23,42,0.14)]"
       : variant === "header"
         ? "h-7 w-7 shrink-0"
         : "h-8 w-8 shrink-0";
@@ -45,13 +45,13 @@ export function HesperiaLogo({
         {mark}
         <div
           aria-hidden="true"
-          className="mt-1 h-2 w-24 rounded-full bg-ink-primary/10 blur-[5px]"
+          className="mt-1 h-2.5 w-28 rounded-full bg-ink-primary/10 blur-[5px]"
         />
         <div className="mt-4 text-center">
-          <h1 className="text-2xl font-medium tracking-[0.28em] text-ink-primary sm:text-3xl">
+          <h1 className="text-3xl font-medium tracking-[0.28em] text-ink-primary sm:text-4xl">
             HESPERIA
           </h1>
-          <p className="mt-1.5 text-[11px] font-medium tracking-[0.26em] text-ink-secondary">
+          <p className="mt-1 text-xs font-medium tracking-[0.34em] text-ink-secondary">
             ENERGY &amp; TRADING
           </p>
         </div>
