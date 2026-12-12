@@ -17,8 +17,9 @@
     "test:e2e": "playwright test",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:report": "playwright show-report",
+    "test:k6": "k6 run tests/k6/load.js",
     "test:k6:smoke": "k6 run tests/k6/smoke.js",
-    "test:k6": "k6 run tests/k6/load.js"
+    "test:k6:contention": "k6 run tests/k6/contention.js"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",

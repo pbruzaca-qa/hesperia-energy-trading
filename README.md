@@ -17,11 +17,26 @@ Study Hub**, and **Chaos Monkey / QA Lab**.
 - **Stage 8 — Vertical Slice 3 (Energy Trading, Concurrent Scheduling & Delivery):** `IMPLEMENTED`
 - **Stage 8 — Vertical Slice 4 (Finance: Settlement, Billing, Payments, General Ledger, FX & Budgets):** `IMPLEMENTED`
 - **Stage 8 — Vertical Slice 5 (Supply Chain, Governance, Exploratory Mode, QA Executions & Reporting/BI):** `IMPLEMENTED`
-- **Stage 9 — Final Acceptance & Polish:** In final review (`Light Precision` UI, geometric brand identity, 7-section `QA Study Hub`, `Chaos Monkey` integration with `staleBalanceSimulation`, hardened `command-pipeline`, 32-char `SESSION_SECRET` guard, and reproducible Docker PostgreSQL setup).
+- **Stage 9 — Hardening, Automated QA Pyramid & CI/CD:** `IMPLEMENTED` (`Light Precision` UI, Kibisis SVG identity, 7-section `QA Study Hub`, `Chaos Monkey` with `staleBalanceSimulation`, atomic `pg_advisory_xact_lock` idempotency, 32-char `SESSION_SECRET` guard, full HTTP route-level negative test coverage, 20-VU `k6` load & contention suites, reproducible Docker PostgreSQL setup, and GitHub Actions CI workflows).
+
+## Automated QA Pyramid & CI/CD
+
+The repository ships with a complete 4-layer automated verification suite and three dedicated GitHub Actions workflows under `.github/workflows/`:
+
+- **API & Quality Suite (`api-suite.yml`):**
+  - `npm run typecheck` (`tsc --noEmit`) & `npm run lint` (`eslint .`)
+  - **Unit (`npm run test:unit`):** 7 files, 27 tests (precision kernel, capacity kernel, thermal VCF, finance/FX, envelope/SHA-256).
+  - **Integration & HTTP Routes (`npm run test:integration`):** 8 files, 18 tests against PostgreSQL 16 (atomic concurrent idempotency, `SELECT ... FOR UPDATE`, dual-audit rollback survival, RBAC/SoD, cross-workspace isolation, negative HTTP routes across Slices 1–5, and QA Lab anti-lockout).
+- **E2E Suite (`e2e-suite.yml`):**
+  - **Playwright (`npm run test:e2e`):** 5 full-stack specs (`tests/e2e/slice1.spec.ts`–`slice5.spec.ts`) in headless Chromium against `next start` + PostgreSQL 16.
+- **Performance & Contention Suite (`performance-suite.yml`):**
+  - **Smoke (`npm run test:k6:smoke`):** health, isolated workspace bootstrap, and snapshot read (`tests/k6/smoke.js`).
+  - **Load (`npm run test:k6`):** 3 concurrent scenarios (Read / Write + Idempotent Replay / Burst, 20 peak VUs) with per-endpoint `p95` and `p99` thresholds (`tests/k6/load.js`).
+  - **Contention (`npm run test:k6:contention`):** 5 concurrent VUs competing on `POST /api/v1/schedules` (`SELECT ... FOR UPDATE`) with zero `5xx` errors (`tests/k6/contention.js`).
 
 ## Prerequisites & Reproducible Local Setup (Docker + Windows PowerShell)
 
-1. **Prerequisites:** Node.js 20+ (LTS), npm, and Docker Desktop (or PostgreSQL 16+). *(Optional: Grafana `k6` for load/smoke scripts).*
+1. **Prerequisites:** Node.js 20+ (LTS), npm, and Docker Desktop (or PostgreSQL 16+). *(Optional: Grafana `k6` for load/smoke/contention scripts).*
 2. **Environment configuration:**
    Copy `.env.example` to `.env` and ensure `SESSION_SECRET` has **at least 32 characters**:
    ```powershell
@@ -58,11 +73,12 @@ npm.cmd run test:integration
 npm.cmd run test:e2e
 ```
 
-With the production server running (`npm.cmd run start`), run `k6` smoke & load checks:
+With the production server running (`npm.cmd run start`), run the `k6` suites:
 
 ```powershell
 npm.cmd run test:k6:smoke
 npm.cmd run test:k6
+npm.cmd run test:k6:contention
 ```
 
 ## Documentation Index
