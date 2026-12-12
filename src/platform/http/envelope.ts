@@ -13,6 +13,7 @@ export type HesperiaErrorCode =
   | "STATE_CONFLICT"
   | "VALIDATION_ERROR"
   | "QA_INJECTED_FAULT"
+  | "RATE_LIMIT_EXCEEDED"
   | "INTERNAL_ERROR";
 
 export class HesperiaAppError extends Error {
