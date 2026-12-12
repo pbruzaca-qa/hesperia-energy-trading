@@ -1,6 +1,6 @@
 {
   "name": "hesperia-energy-trading",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Hesperia Energy & Trading — Simulated Energy Enterprise Platform & Transversal QA System Under Test",
   "scripts": {
