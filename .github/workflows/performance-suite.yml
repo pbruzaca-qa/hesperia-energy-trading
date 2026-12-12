@@ -98,64 +98,39 @@ jobs:
           node -e '
             const fs = require("fs");
 
-            const scenarios = [
-              { label: "Smoke (Health + Bootstrap + Read)", script: "tests/k6/smoke.js", file: "reports/k6-smoke.json" },
-              { label: "Load (3 VUs Telemetry Flow)", script: "tests/k6/load.js", file: "reports/k6-load.json" },
-              { label: "Contention (5 VUs SELECT FOR UPDATE)", script: "tests/k6/contention.js", file: "reports/k6-contention.json" },
+            function load(file) {
+              if (!fs.existsSync(file)) return null;
+              return JSON.parse(fs.readFileSync(file, "utf8"));
+            }
+
+            const smoke = load("reports/k6-smoke.json");
+            const loadRep = load("reports/k6-load.json");
+            const cont = load("reports/k6-contention.json");
+
+            const suiteDefs = [
+              { label: "Smoke (Health + Bootstrap + Read)", data: smoke },
+              { label: "Load (20 VUs: Read / Write+Replay / Burst)", data: loadRep },
+              { label: "Contention (5 VUs SELECT FOR UPDATE)", data: cont },
             ];
 
             let totalReqs = 0;
             let totalPasses = 0;
             let totalFails = 0;
             let totalHttpFails = 0;
-            let totalDurationMs = 0;
             let thresholdBreaches = 0;
-            const rows = [];
 
-            for (const sc of scenarios) {
-              if (!fs.existsSync(sc.file)) {
-                rows.push({ ...sc, missing: true });
-                continue;
-              }
-              const s = JSON.parse(fs.readFileSync(sc.file, "utf8"));
-              const m = s.metrics || {};
-              const reqs = m.http_reqs?.count ?? 0;
-              const passes = m.checks?.passes ?? 0;
-              const fails = m.checks?.fails ?? 0;
-              const httpFailCount = m.http_req_failed?.passes ?? 0;
-              const httpFailRate = m.http_req_failed?.value ?? 0;
-              const d = m.http_req_duration || {};
-              const iterAvg = m.iteration_duration?.avg ?? 0;
-              const iters = m.iterations?.count ?? 0;
-              totalDurationMs += iterAvg * iters;
-
-              let breached = false;
+            for (const s of suiteDefs) {
+              if (!s.data) continue;
+              const m = s.data.metrics || {};
+              totalReqs += m.http_reqs?.count ?? 0;
+              totalPasses += m.checks?.passes ?? 0;
+              totalFails += m.checks?.fails ?? 0;
+              totalHttpFails += m.http_req_failed?.passes ?? 0;
               for (const metric of Object.values(m)) {
                 for (const th of Object.values(metric.thresholds || {})) {
-                  if (th === false) breached = true;
+                  if (th === false) thresholdBreaches += 1;
                 }
               }
-              if (breached) thresholdBreaches += 1;
-
-              totalReqs += reqs;
-              totalPasses += passes;
-              totalFails += fails;
-              totalHttpFails += httpFailCount;
-
-              rows.push({
-                ...sc,
-                missing: false,
-                reqs,
-                passes,
-                fails,
-                httpFailRate,
-                avg: d.avg,
-                med: d.med,
-                p90: d["p(90)"],
-                p95: d["p(95)"],
-                max: d.max,
-                thresholds: breached ? "FAIL" : "PASS",
-              });
             }
 
             const totalChecks = totalPasses + totalFails;
@@ -164,32 +139,60 @@ jobs:
             const filled = totalChecks > 0 ? Math.round((totalPasses / totalChecks) * 12) : 0;
             const bar = "█".repeat(filled) + "░".repeat(12 - filled);
 
-            const contentionRow = rows.find((r) => r.script.includes("contention"));
-            const loadRow = rows.find((r) => r.script.includes("load"));
-            const loadP95 = loadRow?.p95 != null ? loadRow.p95.toFixed(1) + "ms" : "n/a";
-            const contP95 = contentionRow?.p95 != null ? contentionRow.p95.toFixed(1) + "ms" : "n/a";
+            const lm = loadRep?.metrics || {};
+            const loadReqs = lm.http_reqs?.count ?? 0;
+            const loadRps = lm.http_reqs?.rate != null ? lm.http_reqs.rate.toFixed(1) + " req/s" : "n/a";
+            const loadP95 = lm.http_req_duration?.["p(95)"] != null ? lm.http_req_duration["p(95)"].toFixed(1) + "ms" : "n/a";
+            const loadP99 = lm.http_req_duration?.["p(99)"] != null ? lm.http_req_duration["p(99)"].toFixed(1) + "ms" : "n/a";
+            const transferredMb = lm.data_received?.count != null ? (lm.data_received.count / (1024 * 1024)).toFixed(2) + " MB" : "n/a";
 
             const badge = process.env.JOB_STATUS === "success" ? "PASSED" : "FAILED";
             const fmtResult = (s) => (s === "success" ? "PASS" : s === "skipped" ? "SKIP" : "FAIL");
             const ms = (v) => (v != null ? v.toFixed(1) + "ms" : "n/a");
+            const trendThreshold = (metric) => {
+              const vals = Object.values(metric?.thresholds || {});
+              if (vals.length === 0) return "PASS";
+              return vals.every(Boolean) ? "PASS" : "FAIL";
+            };
 
             let md = `## Performance CI (k6) — Execution Summary · ${badge}\n\n`;
-            md += "**Suites:** `smoke.js`, `load.js`, `contention.js` · **Peak VUs:** 5 · **Scenarios:** 3 (Smoke / Load / `SELECT FOR UPDATE` Contention)\n\n";
-            md += "| Total Requests | Checks Passed | Error Rate | Load p95 | Contention p95 | Threshold Breaches |\n";
-            md += "| ---: | :--- | ---: | ---: | ---: | ---: |\n";
-            md += `| ${totalReqs} | ${checkRate}% (${totalPasses}/${totalChecks}) | ${errRate} | ${loadP95} | ${contP95} | ${thresholdBreaches} |\n\n`;
+            md += `**Suites:** \`smoke.js\`, \`load.js\`, \`contention.js\` · **Peak Active VUs:** 20 · **Load Scenarios:** 3 (Read / Write+Replay / Burst) · **Transferred:** ${transferredMb}\n\n`;
+
+            md += "| Total Requests (All Suites) | Load Requests | Load Throughput | Checks Passed | Error Rate | Load p95 | Load p99 |\n";
+            md += "| ---: | ---: | ---: | :--- | ---: | ---: | ---: |\n";
+            md += `| ${totalReqs} | ${loadReqs} | ${loadRps} | ${checkRate}% (${totalPasses}/${totalChecks}) | ${errRate} | ${loadP95} | ${loadP99} |\n\n`;
+
             md += "### Execution Health\n\n";
             md += `\`${bar}\` **${checkRate}%** — ${totalPasses}/${totalChecks} checks passed · ${thresholdBreaches} threshold breaches\n\n`;
 
-            md += "### Latency Breakdown by Scenario\n\n";
-            md += "| Scenario | Reqs | Checks | Avg | Med | p90 | p95 | Max | Thresholds |\n";
-            md += "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |\n";
-            for (const r of rows) {
-              if (r.missing) {
-                md += `| ${r.label} | - | - | - | - | - | - | - | NOT RUN |\n`;
-              } else {
-                md += `| ${r.label} | ${r.reqs} | ${r.passes}/${r.passes + r.fails} | ${ms(r.avg)} | ${ms(r.med)} | ${ms(r.p90)} | ${ms(r.p95)} | ${ms(r.max)} | ${r.thresholds} |\n`;
+            md += "### Latency Breakdown by Endpoint (Load Suite — 20 VUs)\n\n";
+            md += "| Endpoint | Avg | Med | p95 | p99 | Max | Thresholds |\n";
+            md += "| :--- | ---: | ---: | ---: | ---: | ---: | :--- |\n";
+            const endpointRows = [
+              ["All Requests (Load Global)", lm.http_req_duration],
+              ["GET /api/health", lm.ep_health_duration],
+              ["GET /api/v1/workspace", lm.ep_workspace_duration],
+              ["GET /api/v1/reports/overview", lm.ep_reports_duration],
+              ["POST /api/v1/telemetry (201)", lm.ep_telemetry_create_duration],
+              ["POST /api/v1/telemetry (Replay 201)", lm.ep_telemetry_replay_duration],
+            ];
+            for (const [epName, metric] of endpointRows) {
+              md += `| \`${epName}\` | ${ms(metric?.avg)} | ${ms(metric?.med)} | ${ms(metric?.["p(95)"])} | ${ms(metric?.["p(99)"])} | ${ms(metric?.max)} | ${trendThreshold(metric)} |\n`;
+            }
+
+            md += "\n### Scenario Suite Breakdown\n\n";
+            md += "| Suite | Reqs | Checks | Avg | p95 | Thresholds |\n";
+            md += "| :--- | ---: | ---: | ---: | ---: | :--- |\n";
+            for (const s of suiteDefs) {
+              const m = s.data?.metrics;
+              if (!m) {
+                md += `| ${s.label} | - | - | - | - | NOT RUN |\n`;
+                continue;
               }
+              const r = m.http_reqs?.count ?? 0;
+              const p = m.checks?.passes ?? 0;
+              const f = m.checks?.fails ?? 0;
+              md += `| ${s.label} | ${r} | ${p}/${p + f} | ${ms(m.http_req_duration?.avg)} | ${ms(m.http_req_duration?.["p(95)"])} | ${trendThreshold(m.http_req_duration)} |\n`;
             }
 
             md += "\n### Pipeline Stages\n\n";
