@@ -11,8 +11,7 @@ test("Vertical Slice 1 end-to-end operational, SoD, Oil capacity and protected r
   await page.getByTestId("enter-workspace-btn").click();
 
   // 1. Bootstrap isolated visitor workspace (Operations & Assets tab active by default)
-  await page.getByTestId("bootstrap-workspace-btn").click();
-  await expect(page.getByTestId("reset-epoch-badge")).toHaveText("Epoch #1");
+  await expect(page.getByTestId("reset-epoch-badge")).toHaveText("Epoch #1", { timeout: 15_000 });
   await expect(page.getByTestId("persona-display-name")).toHaveText(
     "Danae Seriphos"
   );

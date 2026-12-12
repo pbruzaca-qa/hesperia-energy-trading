@@ -624,13 +624,17 @@ export function Slice1Workbench({ onBackToLanding }: Slice1WorkbenchProps) {
     }
   }, []);
 
-  const refreshWorkspace = useCallback(async () => {
+const autoBootstrapAttemptedRef = useRef(false);
+
+  const refreshWorkspace = useCallback(async (): Promise<
+    "ok" | "unauthenticated" | "error"
+  > => {
     try {
       const res = await fetch("/api/v1/workspace", { cache: "no-store" });
       if (res.status === 401) {
         lastServerActorIdRef.current = null;
         setSnapshot(null);
-        return;
+        return "unauthenticated";
       }
       const payload = (await res.json()) as ApiEnvelope<WorkspaceSnapshot>;
       if (res.ok && payload.data) {
@@ -648,17 +652,89 @@ export function Slice1Workbench({ onBackToLanding }: Slice1WorkbenchProps) {
             `Active role ${payload.data.activeSession.activeRoleCode} does not hold audit:read permission (switch to ACT-ADM-01 or ACT-AUD-01 to inspect the ledger).`
           );
         }
+        return "ok";
       }
+      return "error";
     } catch {
       // Handled by explicit action banners when invoked interactively
+      return "error";
     }
   }, [auditCurrentEpochOnly, refreshAuditLogs, syncFormStateFromSnapshot]);
 
   useEffect(() => {
+    let active = true;
+
     void (async () => {
-      await refreshWorkspace();
-      setInitializing(false);
+      const status = await refreshWorkspace();
+      if (!active) return;
+
+      if (status === "unauthenticated" && !autoBootstrapAttemptedRef.current) {
+        autoBootstrapAttemptedRef.current = true;
+        try {
+          const res = await fetch("/api/v1/session/bootstrap", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: "{}",
+          });
+          const payload = (await res.json()) as ApiEnvelope<unknown>;
+          const correlationId =
+            res.headers.get("X-Hesperia-Correlation-Id") ??
+            payload.meta?.correlationId ??
+            "n/a";
+          const qaInjectedFault =
+            res.headers.get("X-Hesperia-QA-Injected") === "true" ||
+            Boolean(payload.meta?.qaInjectedFault);
+
+          await refreshWorkspace();
+          if (!active) return;
+
+          if (!res.ok || payload.error) {
+            setFeedback({
+              kind: "error",
+              httpStatus: res.status,
+              endpoint: "/api/v1/session/bootstrap",
+              code: payload.error?.code ?? "HTTP_ERROR",
+              message:
+                payload.error?.message ?? `Request failed (${res.status}).`,
+              correlationId,
+              qaInjectedFault,
+            });
+          } else {
+            setFeedback({
+              kind: "ok",
+              httpStatus: res.status,
+              endpoint: "/api/v1/session/bootstrap",
+              code: payload.meta?.replayedIdempotency
+                ? "IDEMPOTENCY_REPLAY"
+                : "OK",
+              message: "Workspace Bootstrap completed cleanly.",
+              correlationId,
+              qaInjectedFault,
+            });
+          }
+        } catch {
+          if (active) {
+            setFeedback({
+              kind: "error",
+              httpStatus: 0,
+              endpoint: "/api/v1/session/bootstrap",
+              code: "NETWORK_ERROR",
+              message: "Failed to reach /api/v1/session/bootstrap.",
+              correlationId: "n/a",
+              qaInjectedFault: false,
+            });
+          }
+        }
+      }
+
+      if (active) {
+        setInitializing(false);
+      }
     })();
+
+    return () => {
+      active = false;
+    };
   }, [refreshWorkspace]);
 
   async function callApi<T>(params: {
@@ -1082,7 +1158,7 @@ export function Slice1Workbench({ onBackToLanding }: Slice1WorkbenchProps) {
         >
           <section className="rounded-lg border border-border bg-surface p-6">
             <p className="font-mono text-sm text-ink-secondary">
-              Loading workspace session state...
+              Loading / provisioning isolated workspace...
             </p>
           </section>
         </main>

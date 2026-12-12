@@ -58,7 +58,7 @@ The repository ships with a complete 4-layer automated verification suite and th
    ```
    *(Linux/macOS bash: `npm run db:migrate && DRIZZLE_USE_TEST_DB=true npm run db:migrate`)*
 6. **Baseline Seed (`src/platform/seed/workspace-baseline.ts`):**
-   Each visitor workspace is automatically seeded deterministically with a 12-month baseline on `POST /api/v1/session/bootstrap` (or by clicking **Enter Workspace → Initialize Isolated Workspace** in the UI).
+   Each visitor workspace is automatically seeded deterministically with a 12-month baseline on `POST /api/v1/session/bootstrap` (or automatically upon clicking **Enter Workspace** in the UI).
 
 ## Local Quality Gate & Verification
 
