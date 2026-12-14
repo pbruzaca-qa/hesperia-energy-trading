@@ -13,7 +13,7 @@ import {
 import {
   buildErrorResponse,
   buildSuccessResponse,
-  HesperiaAppError,
+  HesperisAppError,
 } from "@/platform/http/envelope";
 import { readJsonBody } from "@/platform/pipeline/query-helper";
 
@@ -25,7 +25,7 @@ const bootstrapSchema = z.object({
 
 export async function POST(request: Request) {
   const correlationId =
-    request.headers.get("X-Hesperia-Correlation-Id")?.trim() || randomUUID();
+    request.headers.get("X-Hesperis-Correlation-Id")?.trim() || randomUUID();
 
   const rawBody = await readJsonBody(request, true);
   const parsed = bootstrapSchema.safeParse(rawBody);
@@ -99,7 +99,7 @@ export async function POST(request: Request) {
     response.headers.append("Set-Cookie", buildSessionCookieHeader(result.rawToken));
     return response;
   } catch (err) {
-    if (err instanceof HesperiaAppError) {
+    if (err instanceof HesperisAppError) {
       return buildErrorResponse({
         status: err.status,
         code: err.code,

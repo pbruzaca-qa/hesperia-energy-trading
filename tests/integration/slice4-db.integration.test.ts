@@ -64,7 +64,7 @@ describe("Vertical Slice 4 — Settlement, FX Invoices, SoD/Limits, Budgets, Pay
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Hesperia-QA-Token": token,
+        "X-Hesperis-QA-Token": token,
       },
     });
   }

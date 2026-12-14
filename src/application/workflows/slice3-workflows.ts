@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import type { HesperiaTransaction } from "@/db";
+import type { HesperisTransaction } from "@/db";
 import {
   assets,
   contracts,
@@ -16,7 +16,7 @@ import {
   trades,
 } from "@/db/schema";
 import type { AuthenticatedContext } from "@/platform/auth/session";
-import { HesperiaAppError } from "@/platform/http/envelope";
+import { HesperisAppError } from "@/platform/http/envelope";
 import {
   calculateGasMovementMetrics,
   calculateOilThermalCorrection,
@@ -30,7 +30,7 @@ import {
 } from "@/platform/precision-kernel";
 
 export async function updateMarketIndexQuote(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   indexId: string;
   input: {
@@ -49,7 +49,7 @@ export async function updateMarketIndexQuote(params: {
     .limit(1);
 
   if (!idx) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Market index was not found in the active workspace.",
@@ -57,7 +57,7 @@ export async function updateMarketIndexQuote(params: {
   }
 
   if (idx.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Market index version conflict. Expected ${input.expectedVersion}, actual ${idx.version}.`,
@@ -83,7 +83,7 @@ export async function updateMarketIndexQuote(params: {
 }
 
 export async function createTrade(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     contractId: string;
@@ -104,7 +104,7 @@ export async function createTrade(params: {
     .limit(1);
 
   if (!contract) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Contract was not found in the active workspace.",
@@ -112,7 +112,7 @@ export async function createTrade(params: {
   }
 
   if (contract.status !== "ACTIVE") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Contract ${contract.contractNumber} is "${contract.status}" and cannot accept new trades.`,
@@ -131,7 +131,7 @@ export async function createTrade(params: {
     .limit(1);
 
   if (!cp || !cp.isActive) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: "Counterparty is unavailable or inactive.",
@@ -141,7 +141,7 @@ export async function createTrade(params: {
   const wStart = new Date(input.deliveryWindowStart);
   const wEnd = new Date(input.deliveryWindowEnd);
   if (wEnd.getTime() <= wStart.getTime()) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: "deliveryWindowEnd must be strictly after deliveryWindowStart.",
@@ -152,7 +152,7 @@ export async function createTrade(params: {
     wStart.getTime() < contract.validFrom.getTime() ||
     wEnd.getTime() > contract.validTo.getTime()
   ) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Delivery window must fall inside contract validity (${contract.validFrom.toISOString()} .. ${contract.validTo.toISOString()}).`,
@@ -166,7 +166,7 @@ export async function createTrade(params: {
     "Contracted quantity"
   );
   if (qtyScaled <= 0n || qtyScaled > maxQtyScaled) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Trade quantity must be > 0 and <= contracted quantity (${contract.contractedQuantity} ${contract.quantityUnit}).`,
@@ -205,7 +205,7 @@ export async function createTrade(params: {
       quantity: formatScaledDecimal(qtyScaled, 4),
     });
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -214,7 +214,7 @@ export async function createTrade(params: {
   }
 
   if (cp.creditExposureMinor + notionalMinor > cp.creditLimitMinor) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Trade notional (${notionalMinor} minor) exceeds remaining credit limit for ${cp.code}.`,
@@ -254,7 +254,7 @@ export async function createTrade(params: {
 }
 
 export async function reviewTrade(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   tradeId: string;
   input: {
@@ -269,7 +269,7 @@ export async function reviewTrade(params: {
   const requiredPerm =
     input.decision === "APPROVE" ? "trade:approve" : "trade:reject";
   if (!ctx.permissions.has(requiredPerm)) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 403,
       code: "FORBIDDEN_RBAC",
       message: `Actor ${ctx.actor.employeeCode} (${ctx.role.code}) lacks permission: ${requiredPerm}.`,
@@ -284,7 +284,7 @@ export async function reviewTrade(params: {
     .limit(1);
 
   if (!trade) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Trade was not found in the active workspace.",
@@ -292,7 +292,7 @@ export async function reviewTrade(params: {
   }
 
   if (trade.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Trade version conflict. Expected ${input.expectedVersion}, actual ${trade.version}.`,
@@ -300,7 +300,7 @@ export async function reviewTrade(params: {
   }
 
   if (trade.status !== "PENDING_APPROVAL") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Trade in status "${trade.status}" cannot be reviewed.`,
@@ -308,7 +308,7 @@ export async function reviewTrade(params: {
   }
 
   if (trade.requesterActorId === ctx.actor.id) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 403,
       code: "SOD_VIOLATION",
       message:
@@ -318,7 +318,7 @@ export async function reviewTrade(params: {
 
   if (input.decision === "APPROVE") {
     if (trade.notionalMinor > ctx.role.approvalLimitMinor) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 403,
         code: "APPROVAL_LIMIT_EXCEEDED",
         message: `Trade notional (${trade.notionalMinor} minor ${trade.currency}) exceeds role ${ctx.role.code} approval limit (${ctx.role.approvalLimitMinor} minor).`,
@@ -342,7 +342,7 @@ export async function reviewTrade(params: {
     }
 
     if (cp.creditExposureMinor + trade.notionalMinor > cp.creditLimitMinor) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 409,
         code: "STATE_CONFLICT",
         message: `Credit limit exceeded for ${cp.code} under concurrent approvals.`,
@@ -361,7 +361,7 @@ export async function reviewTrade(params: {
       );
   } else {
     if (!input.rejectionReason || input.rejectionReason.trim().length < 3) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 422,
         code: "VALIDATION_ERROR",
         message:
@@ -398,7 +398,7 @@ export async function reviewTrade(params: {
  * Workflow C — Concurrent physical/capacity allocation guarded by SELECT ... FOR UPDATE.
  */
 export async function allocateScheduleFromTrade(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     tradeId: string;
@@ -419,7 +419,7 @@ export async function allocateScheduleFromTrade(params: {
     .limit(1);
 
   if (!trade) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Trade was not found in the active workspace.",
@@ -427,7 +427,7 @@ export async function allocateScheduleFromTrade(params: {
   }
 
   if (trade.version !== input.expectedTradeVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Trade version conflict. Expected ${input.expectedTradeVersion}, actual ${trade.version}.`,
@@ -435,7 +435,7 @@ export async function allocateScheduleFromTrade(params: {
   }
 
   if (trade.status !== "CONFIRMED") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Trade must be CONFIRMED before scheduling allocation. Current status: "${trade.status}".`,
@@ -449,7 +449,7 @@ export async function allocateScheduleFromTrade(params: {
   } as const;
 
   if (expectedSourceMap[trade.commodity] !== input.sourceEntityType) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Commodity "${trade.commodity}" cannot be allocated from source "${input.sourceEntityType}".`,
@@ -463,7 +463,7 @@ export async function allocateScheduleFromTrade(params: {
   );
   const tradeQtyScaled = parseScaledDecimal(trade.quantity, 4, "Trade quantity");
   if (schedScaled <= 0n || schedScaled > tradeQtyScaled) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Scheduled quantity must be > 0 and <= trade quantity (${trade.quantity} ${trade.quantityUnit}).`,
@@ -488,7 +488,7 @@ export async function allocateScheduleFromTrade(params: {
       .limit(1);
 
     if (!tank) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 404,
         code: "NOT_FOUND",
         message: "Oil tank was not found in the active workspace.",
@@ -500,7 +500,7 @@ export async function allocateScheduleFromTrade(params: {
       const res = parseScaledDecimal(tank.reservedVolumeBbl, 4);
       const unreserved = phys - res;
       if (schedScaled > unreserved) {
-        throw new HesperiaAppError({
+        throw new HesperisAppError({
           status: 409,
           code: "STATE_CONFLICT",
           message: `Insufficient unreserved oil in ${tank.code} (unreserved ${formatScaledDecimal(unreserved, 4)} bbl, requested ${schedQtyStr} bbl).`,
@@ -550,7 +550,7 @@ export async function allocateScheduleFromTrade(params: {
       if (phys + pendingInboundScaled + schedScaled > capacity) {
         const remainingHeadroom = capacity - phys - pendingInboundScaled;
         const safeHeadroom = remainingHeadroom > 0n ? remainingHeadroom : 0n;
-        throw new HesperiaAppError({
+        throw new HesperisAppError({
           status: 422,
           code: "VALIDATION_ERROR",
           message: `Inbound oil schedule exceeds tank capacity in ${tank.code} (available headroom ${formatScaledDecimal(safeHeadroom, 4)} bbl, requested ${schedQtyStr} bbl).`,
@@ -571,7 +571,7 @@ export async function allocateScheduleFromTrade(params: {
       .limit(1);
 
     if (!stream) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 404,
         code: "NOT_FOUND",
         message: "Gas stream was not found in the active workspace.",
@@ -583,7 +583,7 @@ export async function allocateScheduleFromTrade(params: {
       const res = parseScaledDecimal(stream.reservedVolumeSm3, 4);
       const unreserved = phys - res;
       if (schedScaled > unreserved) {
-        throw new HesperiaAppError({
+        throw new HesperisAppError({
           status: 409,
           code: "STATE_CONFLICT",
           message: `Insufficient unreserved gas in ${stream.code} (unreserved ${formatScaledDecimal(unreserved, 4)} Sm3, requested ${schedQtyStr} Sm3).`,
@@ -615,7 +615,7 @@ export async function allocateScheduleFromTrade(params: {
       .limit(1);
 
     if (!unit) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 404,
         code: "NOT_FOUND",
         message: "Power unit was not found in the active workspace.",
@@ -667,7 +667,7 @@ export async function allocateScheduleFromTrade(params: {
         })),
       });
     } catch (err) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 409,
         code: "STATE_CONFLICT",
         message:
@@ -748,7 +748,7 @@ export async function allocateScheduleFromTrade(params: {
  * Workflow D — Physical delivery settlement, inventory deduction & deviation tracking.
  */
 export async function deliverSchedule(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   scheduleId: string;
   input: {
@@ -767,7 +767,7 @@ export async function deliverSchedule(params: {
     .limit(1);
 
   if (!sched) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Schedule was not found in the active workspace.",
@@ -775,7 +775,7 @@ export async function deliverSchedule(params: {
   }
 
   if (sched.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Schedule version conflict. Expected ${input.expectedVersion}, actual ${sched.version}.`,
@@ -783,7 +783,7 @@ export async function deliverSchedule(params: {
   }
 
   if (sched.status !== "SCHEDULED") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Schedule in status "${sched.status}" cannot be delivered.`,
@@ -808,7 +808,7 @@ export async function deliverSchedule(params: {
       deliveredQuantity: input.deliveredQuantity,
     });
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -820,7 +820,7 @@ export async function deliverSchedule(params: {
   const scheduledScaled = parseScaledDecimal(dev.scheduledQuantity, 4);
 
   if (deliveredScaled > scheduledScaled) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Delivered quantity (${dev.deliveredQuantity}) cannot exceed scheduled allocation (${dev.scheduledQuantity}).`,
@@ -857,7 +857,7 @@ export async function deliverSchedule(params: {
         : res;
 
     if (nextPhys < 0n || nextPhys < nextRes) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 422,
         code: "VALIDATION_ERROR",
         message: `Insufficient physical oil inventory in ${tank.code} (physical ${tank.physicalVolumeBbl} bbl).`,
@@ -865,7 +865,7 @@ export async function deliverSchedule(params: {
     }
 
     if (nextPhys > capacity) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 422,
         code: "VALIDATION_ERROR",
         message: `Inbound delivery exceeds tank capacity (${tank.capacityBbl} bbl) in ${tank.code}.`,
@@ -944,7 +944,7 @@ export async function deliverSchedule(params: {
         : res;
 
     if (nextPhys < 0n || nextPhys < nextRes) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 422,
         code: "VALIDATION_ERROR",
         message: `Insufficient physical gas inventory in ${stream.code} (physical ${stream.physicalVolumeSm3} Sm3).`,

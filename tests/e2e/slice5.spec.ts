@@ -104,7 +104,7 @@ test("Vertical Slice 5 end-to-end supply chain, governance, exploratory seed and
     "HTTP 201"
   );
   await expect(page.getByTestId("exploratory-status-label")).toContainText(
-    "ENABLED (seed=HESPERIA-EXP-42)"
+    "ENABLED (seed=HESPERIS-EXP-42)"
   );
 
   await page.getByTestId("record-qa-exec-btn").click();

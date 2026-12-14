@@ -4,7 +4,7 @@ import {
 } from "@/platform/qa-lab/fault-injection";
 import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
-import type { HesperiaDb, HesperiaTransaction } from "@/db";
+import type { HesperisDb, HesperisTransaction } from "@/db";
 import {
   actors,
   alarmEvents,
@@ -57,7 +57,7 @@ import {
   workspaceTemporalEvents,
 } from "@/db/schema";
 import type { AuthenticatedContext } from "@/platform/auth/session";
-import { HesperiaAppError } from "@/platform/http/envelope";
+import { HesperisAppError } from "@/platform/http/envelope";
 import {
   calculateAvailableCapacityBpd,
   formatScaledDecimal,
@@ -83,7 +83,7 @@ function criticalityToLevel(
 }
 
 export async function readWorkspaceSnapshot(
-  db: HesperiaDb,
+  db: HesperisDb,
   ctx: AuthenticatedContext,
   options?: { simulateStaleBalance?: boolean }
 ) {
@@ -506,7 +506,7 @@ export async function readWorkspaceSnapshot(
 }
 
 export async function recordTelemetryAndEvaluateAlarm(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     telemetryPointId: string;
@@ -531,7 +531,7 @@ export async function recordTelemetryAndEvaluateAlarm(params: {
     .limit(1);
 
   if (!point) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Telemetry point was not found in the active workspace.",
@@ -539,7 +539,7 @@ export async function recordTelemetryAndEvaluateAlarm(params: {
   }
 
   if (input.unit !== point.unit) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Telemetry unit mismatch. Expected "${point.unit}", received "${input.unit}".`,
@@ -549,14 +549,14 @@ export async function recordTelemetryAndEvaluateAlarm(params: {
   const isUnavailableReading =
     input.quality === "ABSENT" || input.quality === "INVALID";
   if (isUnavailableReading && input.value !== null) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Readings with quality "${input.quality}" must carry a null value.`,
     });
   }
   if (!isUnavailableReading && input.value === null) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Readings with quality "${input.quality}" require a numeric string value.`,
@@ -567,7 +567,7 @@ export async function recordTelemetryAndEvaluateAlarm(params: {
     try {
       parseScaledDecimal(input.value, 6, "Telemetry reading value");
     } catch (err) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 422,
         code: "VALIDATION_ERROR",
         message:
@@ -777,7 +777,7 @@ export async function recordTelemetryAndEvaluateAlarm(params: {
 }
 
 export async function transitionScadaAlarm(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   alarmId: string;
   input: {
@@ -797,7 +797,7 @@ export async function transitionScadaAlarm(params: {
     .limit(1);
 
   if (!alarm) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "SCADA alarm was not found in the active workspace.",
@@ -805,7 +805,7 @@ export async function transitionScadaAlarm(params: {
   }
 
   if (alarm.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Alarm version conflict. Expected ${input.expectedVersion}, actual ${alarm.version}.`,
@@ -816,7 +816,7 @@ export async function transitionScadaAlarm(params: {
     input.action === "ACKNOWLEDGE" ? "alarm:acknowledge" : "alarm:clear";
 
   if (!ctx.permissions.has(requiredPerm)) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 403,
       code: "FORBIDDEN_RBAC",
       message: `Actor ${ctx.actor.employeeCode} (${ctx.role.code}) lacks permission: ${requiredPerm}.`,
@@ -839,7 +839,7 @@ export async function transitionScadaAlarm(params: {
       acknowledgedByActorId = acknowledgedByActorId ?? ctx.actor.id;
       clearedAt = ctx.workspace.simulatedNow;
     } else {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 409,
         code: "STATE_CONFLICT",
         message: `Cannot ACKNOWLEDGE alarm in state "${alarm.state}".`,
@@ -847,7 +847,7 @@ export async function transitionScadaAlarm(params: {
     }
   } else {
     if (alarm.state !== "RTN_UNACK") {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 409,
         code: "STATE_CONFLICT",
         message: `Cannot CLEAR alarm in state "${alarm.state}". Alarm condition must return to normal (RTN_UNACK) first.`,
@@ -890,7 +890,7 @@ export async function transitionScadaAlarm(params: {
 }
 
 export async function createCorrectiveWorkOrder(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     facilityId: string;
@@ -914,7 +914,7 @@ export async function createCorrectiveWorkOrder(params: {
     .limit(1);
 
   if (!facility) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Facility was not found in the active workspace.",
@@ -928,7 +928,7 @@ export async function createCorrectiveWorkOrder(params: {
     .limit(1);
 
   if (!asset) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Asset was not found in the active workspace.",
@@ -936,7 +936,7 @@ export async function createCorrectiveWorkOrder(params: {
   }
 
   if (asset.facilityId !== facility.id) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: "Selected asset does not belong to the specified facility.",
@@ -951,7 +951,7 @@ export async function createCorrectiveWorkOrder(params: {
       .limit(1);
 
     if (!alarm) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 404,
         code: "NOT_FOUND",
         message: "Linked alarm was not found in the active workspace.",
@@ -959,7 +959,7 @@ export async function createCorrectiveWorkOrder(params: {
     }
 
     if (alarm.assetId !== asset.id) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 422,
         code: "VALIDATION_ERROR",
         message: "Linked alarm does not belong to the specified asset.",
@@ -975,7 +975,7 @@ export async function createCorrectiveWorkOrder(params: {
       "Capacity impact (%)"
     );
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -984,7 +984,7 @@ export async function createCorrectiveWorkOrder(params: {
   }
 
   if (scaledImpact < 0n || scaledImpact > HUNDRED_PCT_SCALED) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: "Capacity impact percentage must be between 0 and 100.",
@@ -1021,7 +1021,7 @@ export async function createCorrectiveWorkOrder(params: {
 }
 
 export async function reviewCorrectiveWorkOrder(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   workOrderId: string;
   input: {
@@ -1037,7 +1037,7 @@ export async function reviewCorrectiveWorkOrder(params: {
     input.decision === "APPROVE" ? "work_order:approve" : "work_order:reject";
 
   if (!ctx.permissions.has(requiredPerm)) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 403,
       code: "FORBIDDEN_RBAC",
       message: `Actor ${ctx.actor.employeeCode} (${ctx.role.code}) lacks permission: ${requiredPerm}.`,
@@ -1052,7 +1052,7 @@ export async function reviewCorrectiveWorkOrder(params: {
     .limit(1);
 
   if (!wo) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Work order was not found in the active workspace.",
@@ -1060,7 +1060,7 @@ export async function reviewCorrectiveWorkOrder(params: {
   }
 
   if (wo.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Work order version conflict. Expected ${input.expectedVersion}, actual ${wo.version}.`,
@@ -1068,7 +1068,7 @@ export async function reviewCorrectiveWorkOrder(params: {
   }
 
   if (wo.status !== "PENDING_APPROVAL") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Work order in status "${wo.status}" cannot be reviewed.`,
@@ -1076,7 +1076,7 @@ export async function reviewCorrectiveWorkOrder(params: {
   }
 
   if (wo.requesterActorId === ctx.actor.id) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 403,
       code: "SOD_VIOLATION",
       message:
@@ -1086,7 +1086,7 @@ export async function reviewCorrectiveWorkOrder(params: {
 
   const requiredCriticality = criticalityToLevel(wo.priority);
   if (ctx.role.maxCriticalityLevel < requiredCriticality) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 403,
       code: "APPROVAL_LIMIT_EXCEEDED",
       message: `Role ${ctx.role.code} lacks criticality authority for ${wo.priority} work orders.`,
@@ -1097,7 +1097,7 @@ export async function reviewCorrectiveWorkOrder(params: {
     input.decision === "REJECT" &&
     (!input.rejectionReason || input.rejectionReason.trim().length < 3)
   ) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -1130,7 +1130,7 @@ export async function reviewCorrectiveWorkOrder(params: {
 }
 
 async function recalculateAssetAndOilUnitCapacity(
-  tx: HesperiaTransaction,
+  tx: HesperisTransaction,
   workspaceId: string,
   assetId: string
 ) {
@@ -1265,7 +1265,7 @@ async function recalculateAssetAndOilUnitCapacity(
 }
 
 export async function executeCorrectiveWorkOrder(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   workOrderId: string;
   input: {
@@ -1283,7 +1283,7 @@ export async function executeCorrectiveWorkOrder(params: {
     .limit(1);
 
   if (!wo) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Work order was not found in the active workspace.",
@@ -1291,7 +1291,7 @@ export async function executeCorrectiveWorkOrder(params: {
   }
 
   if (wo.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Work order version conflict. Expected ${input.expectedVersion}, actual ${wo.version}.`,
@@ -1299,7 +1299,7 @@ export async function executeCorrectiveWorkOrder(params: {
   }
 
   if (wo.status !== "APPROVED") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Work order must be APPROVED before execution. Current status: "${wo.status}".`,
@@ -1352,7 +1352,7 @@ export async function executeCorrectiveWorkOrder(params: {
 }
 
 export async function completeCorrectiveWorkOrder(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   workOrderId: string;
   input: {
@@ -1370,7 +1370,7 @@ export async function completeCorrectiveWorkOrder(params: {
     .limit(1);
 
   if (!wo) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Work order was not found in the active workspace.",
@@ -1378,7 +1378,7 @@ export async function completeCorrectiveWorkOrder(params: {
   }
 
   if (wo.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Work order version conflict. Expected ${input.expectedVersion}, actual ${wo.version}.`,
@@ -1386,7 +1386,7 @@ export async function completeCorrectiveWorkOrder(params: {
   }
 
   if (wo.status !== "IN_EXECUTION") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Work order must be IN_EXECUTION before completion. Current status: "${wo.status}".`,

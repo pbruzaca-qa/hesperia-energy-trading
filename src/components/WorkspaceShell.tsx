@@ -15,7 +15,7 @@ const Slice1Workbench = dynamic(
       >
         <div className="w-full max-w-md rounded-lg border border-border bg-surface p-6 text-center">
           <p className="font-mono text-xs uppercase tracking-wider text-ink-muted">
-            Hesperia Energy &amp; Trading
+            Hesperis Grid
           </p>
           <p className="mt-2 text-sm font-medium text-ink-primary">
             Loading Enterprise Workspace...

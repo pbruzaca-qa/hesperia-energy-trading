@@ -3,18 +3,18 @@ import { Pool } from "pg";
 import * as schema from "./schema";
 
 const globalForDb = globalThis as unknown as {
-  __hesperiaPgPool?: Pool;
-  __hesperiaTestPgPool?: Pool;
+  __hesperisPgPool?: Pool;
+  __hesperisTestPgPool?: Pool;
 };
 
 export function getPgPool(): Pool {
-  if (!globalForDb.__hesperiaPgPool) {
+  if (!globalForDb.__hesperisPgPool) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) {
       throw new Error("DATABASE_URL environment variable is not configured.");
     }
 
-    globalForDb.__hesperiaPgPool = new Pool({
+    globalForDb.__hesperisPgPool = new Pool({
       connectionString,
       max: 10,
       idleTimeoutMillis: 30_000,
@@ -22,7 +22,7 @@ export function getPgPool(): Pool {
     });
   }
 
-  return globalForDb.__hesperiaPgPool;
+  return globalForDb.__hesperisPgPool;
 }
 
 export function getDb() {
@@ -30,7 +30,7 @@ export function getDb() {
 }
 
 export function getTestPgPool(): Pool {
-  if (!globalForDb.__hesperiaTestPgPool) {
+  if (!globalForDb.__hesperisTestPgPool) {
     const connectionString = process.env.TEST_DATABASE_URL;
     if (!connectionString) {
       throw new Error(
@@ -38,7 +38,7 @@ export function getTestPgPool(): Pool {
       );
     }
 
-    globalForDb.__hesperiaTestPgPool = new Pool({
+    globalForDb.__hesperisTestPgPool = new Pool({
       connectionString,
       max: 5,
       idleTimeoutMillis: 30_000,
@@ -46,18 +46,18 @@ export function getTestPgPool(): Pool {
     });
   }
 
-  return globalForDb.__hesperiaTestPgPool;
+  return globalForDb.__hesperisTestPgPool;
 }
 
 export function getTestDb() {
   return drizzle(getTestPgPool(), { schema });
 }
 
-export type HesperiaDb = ReturnType<typeof getDb>;
-export type HesperiaTransaction = Parameters<
-  Parameters<HesperiaDb["transaction"]>[0]
+export type HesperisDb = ReturnType<typeof getDb>;
+export type HesperisTransaction = Parameters<
+  Parameters<HesperisDb["transaction"]>[0]
 >[0];
-export type HesperiaDbExecutor = HesperiaDb | HesperiaTransaction;
+export type HesperisDbExecutor = HesperisDb | HesperisTransaction;
 
 export async function checkDatabaseHealth(): Promise<{
   ok: boolean;

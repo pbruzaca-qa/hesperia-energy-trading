@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { NextResponse } from "next/server";
-import { getDb, type HesperiaDb } from "@/db";
+import { getDb, type HesperisDb } from "@/db";
 import {
   recordAuditIndependent,
   type AuditEntryInput,
@@ -12,7 +12,7 @@ import {
 import {
   buildErrorResponse,
   buildSuccessResponse,
-  HesperiaAppError,
+  HesperisAppError,
   type ErrorEnvelope,
   type ResponseMeta,
   type SuccessEnvelope,
@@ -40,12 +40,12 @@ export async function readJsonBody(
 
 async function safeRecordAuditIndependent(
   entry: AuditEntryInput,
-  db: HesperiaDb
+  db: HesperisDb
 ): Promise<void> {
   try {
     await recordAuditIndependent(entry, db);
   } catch (auditErr) {
-    console.error("[hesperia:audit] Failed to persist query audit log", {
+    console.error("[hesperis:audit] Failed to persist query audit log", {
       correlationId: entry.correlationId,
       action: entry.action,
       error: auditErr instanceof Error ? auditErr.message : "unknown",
@@ -59,19 +59,19 @@ export async function executeQuery<TOutput>(params: {
   action: string;
   entityType: string;
   requiredPermission?: string;
-  db?: HesperiaDb;
+  db?: HesperisDb;
   handler: (params: {
-    db: HesperiaDb;
+    db: HesperisDb;
     ctx: AuthenticatedContext;
     correlationId: string;
     qaEval: QaFaultEvaluation;
   }) => Promise<TOutput>;
 }): Promise<NextResponse<SuccessEnvelope<TOutput> | ErrorEnvelope>> {
   const correlationId =
-    params.request.headers.get("X-Hesperia-Correlation-Id")?.trim() ||
+    params.request.headers.get("X-Hesperis-Correlation-Id")?.trim() ||
     randomUUID();
 
-  let db: HesperiaDb;
+  let db: HesperisDb;
   try {
     db = params.db ?? getDb();
   } catch {
@@ -91,7 +91,7 @@ export async function executeQuery<TOutput>(params: {
   try {
     ctx = await resolveAuthenticatedSession(db, params.request);
   } catch (err) {
-    if (err instanceof HesperiaAppError) {
+    if (err instanceof HesperisAppError) {
       return buildErrorResponse({
         status: err.status,
         code: err.code,
@@ -214,7 +214,7 @@ export async function executeQuery<TOutput>(params: {
       meta: baseMeta(staleReadInjected),
     });
   } catch (err) {
-    if (err instanceof HesperiaAppError) {
+    if (err instanceof HesperisAppError) {
       return buildErrorResponse({
         status: err.status,
         code: err.code,

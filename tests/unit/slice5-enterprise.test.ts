@@ -59,15 +59,15 @@ describe("precision-kernel: Slice 5 procurement, risk, checksum & exploratory de
 
   it("generates strictly reproducible exploratory anomalies for the same seed and step", () => {
     const a1 = generateExploratoryAnomaly({
-      seed: "HESPERIA-EXP-42",
+      seed: "HESPERIS-EXP-42",
       stepIndex: 0,
     });
     const a2 = generateExploratoryAnomaly({
-      seed: "HESPERIA-EXP-42",
+      seed: "HESPERIS-EXP-42",
       stepIndex: 0,
     });
     const b1 = generateExploratoryAnomaly({
-      seed: "HESPERIA-EXP-99",
+      seed: "HESPERIS-EXP-99",
       stepIndex: 0,
     });
 

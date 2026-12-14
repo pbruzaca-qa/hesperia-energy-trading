@@ -4,8 +4,8 @@ import {
   IconArrowRight,
   IconShieldInfo,
   IconUserBadge,
-} from "./HesperiaIcons";
-import { HesperiaLogo } from "./HesperiaLogo";
+} from "./HesperisIcons";
+import { HesperisLogo } from "./HesperisLogo";
 import { SiteFooter } from "./SiteFooter";
 
 type LandingExperienceProps = {
@@ -23,7 +23,7 @@ export function LandingExperience({
       >
         <div className="w-full space-y-6">
           <div className="space-y-3">
-            <HesperiaLogo variant="hero" />
+            <HesperisLogo variant="hero" />
             <p className="mx-auto max-w-xl text-sm leading-relaxed text-ink-secondary sm:text-base">
               Simulated international energy enterprise platform and transversal
               Quality Assurance environment.

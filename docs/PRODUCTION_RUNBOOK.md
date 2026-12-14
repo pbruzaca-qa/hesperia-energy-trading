@@ -1,10 +1,10 @@
-# Hesperia Energy & Trading — Production Operations & Rollback Runbook
+# Hesperis Grid — Production Operations & Rollback Runbook
 
 ## 1. Environment & Database Protection
-- **Production Host:** Vercel (`https://hesperia-energy-trading.vercel.app`)
-- **Database:** Neon PostgreSQL 16 (`hesperia_prod`, AWS `sa-east-1`)
+- **Production Host:** Vercel (`https://hesperis-grid.vercel.app`)
+- **Database:** Neon PostgreSQL 16 (`hesperis_prod`, AWS `sa-east-1`)
 - **Required Env Vars (Vercel Production):**
-  - `DATABASE_URL`: Direct Neon connection string for `hesperia_prod`
+  - `DATABASE_URL`: Direct Neon connection string for `hesperis_prod`
   - `SESSION_SECRET`: 64-character hex secret (never committed to Git)
   - `QA_AUTOMATION_TOKEN_ENABLED`: `false`
 - **Bootstrap Abuse Protection:**
@@ -13,10 +13,10 @@
 
 ## 2. Backup & Point-in-Time Recovery (Neon Free Plan)
 - **Active Plan Window:** Neon Free tier retains **6 hours** of WAL history (up to 1 GB history limit) for instant branch/point-in-time recovery.
-- **Logical Backup Requirement:** Because the Free tier retention window is 6 hours, run a manual `pg_dump` snapshot locally (never committed to Git) before performing schema migrations or destructive maintenance on `hesperia_prod`.
-- Before applying schema changes to `hesperia_prod`:
+- **Logical Backup Requirement:** Because the Free tier retention window is 6 hours, run a manual `pg_dump` snapshot locally (never committed to Git) before performing schema migrations or destructive maintenance on `hesperis_prod`.
+- Before applying schema changes to `hesperis_prod`:
   1. Export a logical `pg_dump` backup and/or create a Neon recovery branch.
-  2. Test Drizzle migrations against `hesperia_test` and `hesperia_dev` first.
+  2. Test Drizzle migrations against `hesperis_test` and `hesperis_dev` first.
   3. Verify `GET /api/health` returns `200 OK` (`database: "connected"`) after deployment.
 
 ## 3. Release Abort / Rollback Criteria
@@ -32,4 +32,4 @@ Trigger an immediate rollback if any of the following occurs after release:
    - Revert the offending merge commit on `main` (`git revert -m 1 <merge-sha>`) and push to trigger CI verification.
 3. **Database Schema Rollback (if a migration was applied):**
    - Prefer forward-fix migrations when compatible.
-   - If breaking schema changes occurred, restore `hesperia_prod` via Neon Point-in-Time Restore (branch restore to the timestamp immediately prior to the migration) and update `DATABASE_URL` if a restored branch endpoint is promoted.
+   - If breaking schema changes occurred, restore `hesperis_prod` via Neon Point-in-Time Restore (branch restore to the timestamp immediately prior to the migration) and update `DATABASE_URL` if a restored branch endpoint is promoted.

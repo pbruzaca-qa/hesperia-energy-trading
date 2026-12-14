@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const alt =
-  "Hesperia Energy & Trading — Enterprise SUT & Transversal QA Lab";
+  "Hesperis Grid — Enterprise Energy, Trading & QA Simulation Platform";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -72,7 +72,7 @@ export default function OpenGraphImage() {
                     color: "#0F172A",
                   }}
                 >
-                  HESPERIA
+                  HESPERIS GRID
                 </span>
                 <span
                   style={{
@@ -83,7 +83,7 @@ export default function OpenGraphImage() {
                     marginTop: "2px",
                   }}
                 >
-                  ENERGY &amp; TRADING
+                  ENERGY &amp; QA LAB
                 </span>
               </div>
             </div>
@@ -142,7 +142,7 @@ export default function OpenGraphImage() {
                 fontSize: "16px",
                 fontWeight: 700,
                 letterSpacing: "0.14em",
-                color: "#0284C7",
+                color: "#0369A1",
                 textTransform: "uppercase",
               }}
             >
@@ -186,8 +186,8 @@ export default function OpenGraphImage() {
             <span style={{ fontWeight: 600, color: "#0F172A" }}>
               5 Vertical Slices · 53 PostgreSQL Tables · Vitest · Playwright · k6
             </span>
-            <span style={{ color: "#0284C7", fontWeight: 600 }}>
-              hesperia-energy-trading.vercel.app
+            <span style={{ color: "#0369A1", fontWeight: 600 }}>
+              hesperis-grid.vercel.app
             </span>
           </div>
         </div>

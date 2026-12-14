@@ -1,8 +1,8 @@
 {
-  "name": "hesperia-energy-trading",
-  "version": "1.0.3",
+  "name": "hesperis-grid",
+  "version": "1.0.4",
   "private": true,
-  "description": "Hesperia Energy & Trading — Simulated Energy Enterprise Platform & Transversal QA System Under Test",
+  "description": "Hesperis Grid — Enterprise Energy, Trading & QA Simulation Platform",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

@@ -27,7 +27,7 @@ if (typeof process.loadEnvFile === "function") {
   }
 }
 
-describe("Vertical Slice 1 — Neon PostgreSQL (hesperia_test) Integration Gate", () => {
+describe("Vertical Slice 1 — Neon PostgreSQL (hesperis_test) Integration Gate", () => {
   const createdWorkspaceIds: string[] = [];
   let prevQaTokenEnv: string | undefined;
 
@@ -58,7 +58,7 @@ describe("Vertical Slice 1 — Neon PostgreSQL (hesperia_test) Integration Gate"
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Hesperia-QA-Token": token,
+        "X-Hesperis-QA-Token": token,
         ...extraHeaders,
       },
     });
@@ -553,7 +553,7 @@ describe("Vertical Slice 1 — Neon PostgreSQL (hesperia_test) Integration Gate"
         }),
       });
       expect(faultedTelemetry.status).toBe(500);
-      expect(faultedTelemetry.headers.get("X-Hesperia-QA-Injected")).toBe("true");
+      expect(faultedTelemetry.headers.get("X-Hesperis-QA-Injected")).toBe("true");
 
       // Clear fault on exempt route
       const resetRes = await db.transaction((tx) =>

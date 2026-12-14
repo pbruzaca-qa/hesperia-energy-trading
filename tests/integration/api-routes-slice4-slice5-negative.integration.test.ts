@@ -94,7 +94,7 @@ describe("API Route-Level Negative Paths — Slices 4 & 5 (Finance, Supply Chain
       "Content-Type": "application/json",
     };
     if (options.token) {
-      headers["X-Hesperia-QA-Token"] = options.token;
+      headers["X-Hesperis-QA-Token"] = options.token;
     }
 
     return new Request(url, {

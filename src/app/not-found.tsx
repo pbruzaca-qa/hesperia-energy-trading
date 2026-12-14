@@ -16,8 +16,7 @@ export default function NotFoundPage() {
             Resource Not Found
           </h1>
           <p className="mt-2 text-sm text-ink-secondary">
-            The requested page does not exist in the current Hesperia Energy
-            &amp; Trading build.
+            The requested page does not exist in the current Hesperis Grid build.
           </p>
           <div className="mt-6">
             <Link

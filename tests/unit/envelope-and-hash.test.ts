@@ -48,8 +48,8 @@ describe("platform core: HTTP envelope, canonical hash & QA anti-lockout", () =>
 
     expect(okRes.status).toBe(201);
     expect(okRes.headers.get("Cache-Control")).toBe("no-store");
-    expect(okRes.headers.get("X-Hesperia-Correlation-Id")).toBe("corr-123");
-    expect(okRes.headers.get("X-Hesperia-QA-Injected")).toBe("false");
+    expect(okRes.headers.get("X-Hesperis-Correlation-Id")).toBe("corr-123");
+    expect(okRes.headers.get("X-Hesperis-QA-Injected")).toBe("false");
 
     const errRes = buildErrorResponse({
       status: 500,
@@ -63,6 +63,6 @@ describe("platform core: HTTP envelope, canonical hash & QA anti-lockout", () =>
     });
 
     expect(errRes.status).toBe(500);
-    expect(errRes.headers.get("X-Hesperia-QA-Injected")).toBe("true");
+    expect(errRes.headers.get("X-Hesperis-QA-Injected")).toBe("true");
   });
 });

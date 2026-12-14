@@ -1,4 +1,4 @@
-import { getDb, type HesperiaDb, type HesperiaTransaction } from "@/db";
+import { getDb, type HesperisDb, type HesperisTransaction } from "@/db";
 import { auditLogs } from "@/db/schema";
 
 export type AuditEventCategory =
@@ -28,7 +28,7 @@ export type AuditEntryInput = {
 };
 
 export async function recordAuditInTx(
-  tx: HesperiaTransaction,
+  tx: HesperisTransaction,
   entry: AuditEntryInput
 ): Promise<void> {
   await tx.insert(auditLogs).values({
@@ -56,7 +56,7 @@ export async function recordAuditInTx(
  */
 export async function recordAuditIndependent(
   entry: AuditEntryInput,
-  db: HesperiaDb = getDb()
+  db: HesperisDb = getDb()
 ): Promise<void> {
   await db.insert(auditLogs).values({
     workspaceId: entry.workspaceId,

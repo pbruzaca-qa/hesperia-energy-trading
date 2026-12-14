@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { actors, sessions } from "@/db/schema";
-import { HesperiaAppError } from "@/platform/http/envelope";
+import { HesperisAppError } from "@/platform/http/envelope";
 import { executeCommand } from "@/platform/pipeline/command-pipeline";
 import { readJsonBody } from "@/platform/pipeline/query-helper";
 
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
         .limit(1);
 
       if (!targetActor) {
-        throw new HesperiaAppError({
+        throw new HesperisAppError({
           status: 404,
           code: "NOT_FOUND",
           message: "Requested actor was not found in the active workspace.",
