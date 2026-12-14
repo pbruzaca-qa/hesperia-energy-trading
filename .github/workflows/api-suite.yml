@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SESSION_SECRET: hesperia-ci-session-secret-minimum-32-chars-2026
+  SESSION_SECRET: hesperis-ci-session-secret-minimum-32-chars-2026
   QA_AUTOMATION_TOKEN_ENABLED: "false"
   CI: "true"
 
@@ -26,20 +26,20 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_USER: hesperia
-          POSTGRES_PASSWORD: hesperia_ci_password
-          POSTGRES_DB: hesperia_test
+          POSTGRES_USER: hesperis
+          POSTGRES_PASSWORD: hesperis_ci_password
+          POSTGRES_DB: hesperis_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U hesperia -d hesperia_test"
+          --health-cmd="pg_isready -U hesperis -d hesperis_test"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
 
     env:
-      DATABASE_URL: postgresql://hesperia:hesperia_ci_password@127.0.0.1:5432/hesperia_test
-      TEST_DATABASE_URL: postgresql://hesperia:hesperia_ci_password@127.0.0.1:5432/hesperia_test
+      DATABASE_URL: postgresql://hesperis:hesperis_ci_password@127.0.0.1:5432/hesperis_test
+      TEST_DATABASE_URL: postgresql://hesperis:hesperis_ci_password@127.0.0.1:5432/hesperis_test
 
     steps:
       - name: Checkout repository

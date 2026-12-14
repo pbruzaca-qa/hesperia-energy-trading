@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { qaFaultConfigs } from "@/db/schema";
-import { HesperiaAppError } from "@/platform/http/envelope";
+import { HesperisAppError } from "@/platform/http/envelope";
 import { executeCommand } from "@/platform/pipeline/command-pipeline";
 import { executeQuery, readJsonBody } from "@/platform/pipeline/query-helper";
 
@@ -57,7 +57,7 @@ export async function PUT(request: Request) {
         .limit(1);
 
       if (!existing) {
-        throw new HesperiaAppError({
+        throw new HesperisAppError({
           status: 404,
           code: "NOT_FOUND",
           message: "QA fault configuration record not found for workspace.",
@@ -65,7 +65,7 @@ export async function PUT(request: Request) {
       }
 
       if (existing.version !== input.expectedVersion) {
-        throw new HesperiaAppError({
+        throw new HesperisAppError({
           status: 409,
           code: "VERSION_CONFLICT",
           message: `QA config version conflict. Expected ${input.expectedVersion}, actual ${existing.version}.`,

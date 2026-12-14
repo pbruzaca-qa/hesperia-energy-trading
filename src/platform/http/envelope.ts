@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 
-export type HesperiaErrorCode =
+export type HesperisErrorCode =
   | "UNAUTHENTICATED"
   | "INVALID_SESSION"
   | "FORBIDDEN_RBAC"
@@ -16,21 +16,21 @@ export type HesperiaErrorCode =
   | "RATE_LIMIT_EXCEEDED"
   | "INTERNAL_ERROR";
 
-export class HesperiaAppError extends Error {
+export class HesperisAppError extends Error {
   readonly status: number;
-  readonly code: HesperiaErrorCode;
+  readonly code: HesperisErrorCode;
   readonly details?: unknown;
   readonly qaInjectedFault: boolean;
 
   constructor(params: {
     status: number;
-    code: HesperiaErrorCode;
+    code: HesperisErrorCode;
     message: string;
     details?: unknown;
     qaInjectedFault?: boolean;
   }) {
     super(params.message);
-    this.name = "HesperiaAppError";
+    this.name = "HesperisAppError";
     this.status = params.status;
     this.code = params.code;
     this.details = params.details;
@@ -55,7 +55,7 @@ export type SuccessEnvelope<T> = {
 
 export type ErrorEnvelope = {
   error: {
-    code: HesperiaErrorCode;
+    code: HesperisErrorCode;
     message: string;
     details?: unknown;
   };
@@ -113,8 +113,8 @@ export function buildResponseHeaders(params: {
 }): Record<string, string> {
   return {
     "Cache-Control": "no-store",
-    "X-Hesperia-Correlation-Id": params.correlationId,
-    "X-Hesperia-QA-Injected": params.qaInjectedFault ? "true" : "false",
+    "X-Hesperis-Correlation-Id": params.correlationId,
+    "X-Hesperis-QA-Injected": params.qaInjectedFault ? "true" : "false",
   };
 }
 
@@ -148,7 +148,7 @@ export function buildSuccessResponse<T>(params: {
 
 export function buildErrorResponse(params: {
   status: number;
-  code: HesperiaErrorCode;
+  code: HesperisErrorCode;
   message: string;
   details?: unknown;
   meta: ResponseMeta;

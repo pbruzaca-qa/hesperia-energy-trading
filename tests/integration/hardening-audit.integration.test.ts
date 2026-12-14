@@ -70,7 +70,7 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF, BUY C
       method,
       headers: {
         "Content-Type": "application/json",
-        "X-Hesperia-QA-Token": token,
+        "X-Hesperis-QA-Token": token,
         ...extraHeaders,
       },
     });
@@ -519,7 +519,7 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF, BUY C
           }),
       });
       expect(wsRes.status).toBe(200);
-      expect(wsRes.headers.get("X-Hesperia-QA-Injected")).toBe("true");
+      expect(wsRes.headers.get("X-Hesperis-QA-Injected")).toBe("true");
       const wsJson = (await wsRes.json()) as {
         data: {
           oilUnits: Array<{ availableCapacityBpd: string }>;
@@ -550,7 +550,7 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF, BUY C
           }),
       });
       expect(biRes.status).toBe(200);
-      expect(biRes.headers.get("X-Hesperia-QA-Injected")).toBe("true");
+      expect(biRes.headers.get("X-Hesperis-QA-Injected")).toBe("true");
       const biJson = (await biRes.json()) as {
         data: {
           domains: { oilAvailableBpd: number };
@@ -588,7 +588,7 @@ describe("Oracle Audit Hardening — Concurrency Idempotency, Deliver VCF, BUY C
         }),
       });
       expect(staleCmdRes.status).toBe(409);
-      expect(staleCmdRes.headers.get("X-Hesperia-QA-Injected")).toBe("true");
+      expect(staleCmdRes.headers.get("X-Hesperis-QA-Injected")).toBe("true");
       const staleBody = (await staleCmdRes.json()) as {
         error: { code: string };
         meta: { qaInjectedFault: boolean };

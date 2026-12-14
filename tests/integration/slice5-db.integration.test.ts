@@ -61,7 +61,7 @@ describe("Vertical Slice 5 — Supply Chain, Governance, Exploratory Mode, QA Ex
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Hesperia-QA-Token": token,
+        "X-Hesperis-QA-Token": token,
       },
     });
   }
@@ -629,11 +629,11 @@ describe("Vertical Slice 5 — Supply Chain, Governance, Exploratory Mode, QA Ex
       triggerExploratoryScenario({
         tx,
         ctx: ctxAdmin,
-        input: { seed: "HESPERIA-EXP-42", stepIndex: 0 },
+        input: { seed: "HESPERIS-EXP-42", stepIndex: 0 },
       })
     );
     const expectedScenario = generateExploratoryAnomaly({
-      seed: "HESPERIA-EXP-42",
+      seed: "HESPERIS-EXP-42",
       stepIndex: 0,
     });
     expect(expOutcome.scenario).toEqual(expectedScenario);
@@ -657,7 +657,7 @@ describe("Vertical Slice 5 — Supply Chain, Governance, Exploratory Mode, QA Ex
     // 3. Real-Data BI Overview Report
     const bi = await buildWorkspaceBiReport(db, ctxAdmin);
     expect(bi.exploratoryModeEnabled).toBe(true);
-    expect(bi.exploratorySeed).toBe("HESPERIA-EXP-42");
+    expect(bi.exploratorySeed).toBe("HESPERIS-EXP-42");
     expect(bi.assets.totalAssets).toBe(2);
     expect(bi.assets.mtbf.status).toBe("NO_OCCURRENCES");
     expect(bi.tradingAndFinance.ledgerBalanced).toBe(true);

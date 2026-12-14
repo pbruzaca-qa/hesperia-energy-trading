@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-const SITE_URL = "https://hesperia-energy-trading.vercel.app";
+const SITE_URL = "https://hesperis-grid.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "Hesperia Energy & Trading",
+  title: "Hesperis Grid",
   description:
     "Simulated international Oil, Gas, Power, Energy Trading, Double-Entry Finance, Supply Chain & Governance platform with ISA-18.2 SCADA alarms, Chaos Lab fault injection, and QA Study Hub.",
-  applicationName: "Hesperia Energy & Trading",
+  applicationName: "Hesperis Grid",
   keywords: [
     "Quality Assurance",
     "System Under Test",
@@ -29,14 +29,14 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_US",
     url: SITE_URL,
-    siteName: "Hesperia Energy & Trading",
-    title: "Hesperia Energy & Trading — Enterprise SUT & QA Lab",
+    siteName: "Hesperis Grid",
+    title: "Hesperis Grid — Enterprise Energy, Trading & QA Platform",
     description:
       "Simulated Oil, Gas, Power, Energy Trading, Double-Entry Finance & Governance SUT with ISA-18.2 SCADA interlocks, concurrency control, Chaos Lab, and QA Study Hub.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Hesperia Energy & Trading — Enterprise SUT & QA Lab",
+    title: "Hesperis Grid — Enterprise Energy, Trading & QA Platform",
     description:
       "Simulated Oil, Gas, Power, Energy Trading, Double-Entry Finance & Governance SUT with ISA-18.2 SCADA interlocks and Chaos Lab.",
   },

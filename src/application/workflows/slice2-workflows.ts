@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, lte } from "drizzle-orm";
-import type { HesperiaTransaction } from "@/db";
+import type { HesperisTransaction } from "@/db";
 import {
   assets,
   facilities,
@@ -18,7 +18,7 @@ import {
   workspaceTemporalEvents,
 } from "@/db/schema";
 import type { AuthenticatedContext } from "@/platform/auth/session";
-import { HesperiaAppError } from "@/platform/http/envelope";
+import { HesperisAppError } from "@/platform/http/envelope";
 import {
   calculateAvailabilityPct,
   calculateCapacityFactorPct,
@@ -32,7 +32,7 @@ import {
 } from "@/platform/precision-kernel";
 
 export async function recordOilMovement(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     oilTankId: string;
@@ -57,7 +57,7 @@ export async function recordOilMovement(params: {
     .limit(1);
 
   if (!tank) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Oil tank was not found in the active workspace.",
@@ -65,7 +65,7 @@ export async function recordOilMovement(params: {
   }
 
   if (tank.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Oil tank version conflict. Expected ${input.expectedVersion}, actual ${tank.version}.`,
@@ -85,7 +85,7 @@ export async function recordOilMovement(params: {
       apiGravity: apiNum,
     });
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -117,21 +117,21 @@ export async function recordOilMovement(params: {
     : currentPhysicalScaled + deltaScaled;
 
   if (nextPhysicalScaled < 0n) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Insufficient physical oil inventory in ${tank.code} (available ${tank.physicalVolumeBbl} bbl).`,
     });
   }
   if (nextPhysicalScaled < reservedScaled) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Delivery would violate reserved oil volume (${tank.reservedVolumeBbl} bbl) in ${tank.code}.`,
     });
   }
   if (nextPhysicalScaled > capacityScaled) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Movement exceeds tank capacity (${tank.capacityBbl} bbl) in ${tank.code}.`,
@@ -181,7 +181,7 @@ export async function recordOilMovement(params: {
 }
 
 export async function recordGasMovement(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     gasStreamId: string;
@@ -207,7 +207,7 @@ export async function recordGasMovement(params: {
     .limit(1);
 
   if (!stream) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Gas stream was not found in the active workspace.",
@@ -215,7 +215,7 @@ export async function recordGasMovement(params: {
   }
 
   if (stream.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Gas stream version conflict. Expected ${input.expectedVersion}, actual ${stream.version}.`,
@@ -234,7 +234,7 @@ export async function recordGasMovement(params: {
       composition: comp,
     });
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -256,7 +256,7 @@ export async function recordGasMovement(params: {
     : currentPhysicalScaled + deltaScaled;
 
   if (nextPhysicalScaled < 0n || nextPhysicalScaled < reservedScaled) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Insufficient unreserved physical gas in ${stream.code} (physical ${stream.physicalVolumeSm3} Sm3, reserved ${stream.reservedVolumeSm3} Sm3).`,
@@ -299,7 +299,7 @@ export async function recordGasMovement(params: {
 }
 
 export async function recordPowerGeneration(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     powerUnitId: string;
@@ -324,7 +324,7 @@ export async function recordPowerGeneration(params: {
     .limit(1);
 
   if (!unit) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Power unit was not found in the active workspace.",
@@ -332,7 +332,7 @@ export async function recordPowerGeneration(params: {
   }
 
   if (unit.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Power unit version conflict. Expected ${input.expectedVersion}, actual ${unit.version}.`,
@@ -354,7 +354,7 @@ export async function recordPowerGeneration(params: {
   const pStart = new Date(input.periodStart);
   const pEnd = new Date(input.periodEnd);
   if (pEnd.getTime() <= pStart.getTime()) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: "periodEnd must be strictly after periodStart.",
@@ -372,7 +372,7 @@ export async function recordPowerGeneration(params: {
     operatingHoursNum <= 0 ||
     operatingHoursNum > periodHours + 1e-6
   ) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Operating hours (${operatingHoursNum}) must be > 0 and <= period duration (${periodHours.toFixed(4)} h).`,
@@ -380,7 +380,7 @@ export async function recordPowerGeneration(params: {
   }
 
   if (linkedAsset.operationalStatus === "OUT_OF_SERVICE" && energyMwhNum > 0) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message:
@@ -390,7 +390,7 @@ export async function recordPowerGeneration(params: {
 
   const maxDeliverableMwh = availableMwNum * operatingHoursNum;
   if (energyMwhNum > maxDeliverableMwh + 1e-6) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Energy generated (${energyMwhNum} MWh) exceeds available capacity output (${maxDeliverableMwh.toFixed(4)} MWh).`,
@@ -407,7 +407,7 @@ export async function recordPowerGeneration(params: {
   if (input.thermalInputMwh !== undefined && input.thermalInputMwh !== null) {
     const thermalInNum = Number(input.thermalInputMwh);
     if (!isThermal) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 422,
         code: "VALIDATION_ERROR",
         message: `Thermal input / thermal efficiency is not applicable to ${unit.technologyType} technology (Spec 17).`,
@@ -421,7 +421,7 @@ export async function recordPowerGeneration(params: {
       });
       thermalInputFormatted = thermalInNum.toFixed(4);
     } catch (err) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 422,
         code: "VALIDATION_ERROR",
         message:
@@ -497,7 +497,7 @@ export async function recordPowerGeneration(params: {
 }
 
 export async function createPowerReservation(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     powerUnitId: string;
@@ -522,7 +522,7 @@ export async function createPowerReservation(params: {
     .limit(1);
 
   if (!unit) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Power unit was not found in the active workspace.",
@@ -530,7 +530,7 @@ export async function createPowerReservation(params: {
   }
 
   if (unit.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Power unit version conflict. Expected ${input.expectedVersion}, actual ${unit.version}.`,
@@ -561,7 +561,7 @@ export async function createPowerReservation(params: {
     .limit(1);
 
   if (existingRef) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Power reservation reference "${input.referenceCode}" already exists in this workspace.`,
@@ -606,7 +606,7 @@ export async function createPowerReservation(params: {
     const isStateConflict =
       linkedAsset.operationalStatus === "OUT_OF_SERVICE" ||
       msg.includes("exceeds available capacity");
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: isStateConflict ? 409 : 422,
       code: isStateConflict ? "STATE_CONFLICT" : "VALIDATION_ERROR",
       message: msg,
@@ -649,7 +649,7 @@ export async function createPowerReservation(params: {
 }
 
 export async function recordAssetInspection(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     facilityId: string;
@@ -671,7 +671,7 @@ export async function recordAssetInspection(params: {
     .limit(1);
 
   if (!facility) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Facility was not found in the active workspace.",
@@ -685,7 +685,7 @@ export async function recordAssetInspection(params: {
     .limit(1);
 
   if (!asset) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Asset was not found in the active workspace.",
@@ -693,7 +693,7 @@ export async function recordAssetInspection(params: {
   }
 
   if (asset.facilityId !== facility.id) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: "Asset does not belong to the specified facility.",
@@ -722,7 +722,7 @@ export async function recordAssetInspection(params: {
 }
 
 export async function advanceSimulatedClock(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     targetSimulatedNow: string;
@@ -740,7 +740,7 @@ export async function advanceSimulatedClock(params: {
     .limit(1);
 
   if (!ws) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Workspace was not found.",
@@ -748,7 +748,7 @@ export async function advanceSimulatedClock(params: {
   }
 
   if (ws.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Workspace version conflict. Expected ${input.expectedVersion}, actual ${ws.version}.`,
@@ -757,7 +757,7 @@ export async function advanceSimulatedClock(params: {
 
   const targetDate = new Date(input.targetSimulatedNow);
   if (targetDate.getTime() <= ws.simulatedNow.getTime()) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Target simulated timestamp (${targetDate.toISOString()}) must be strictly after current simulated clock (${ws.simulatedNow.toISOString()}).`,

@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { HesperiaDb } from "@/db";
+import type { HesperisDb } from "@/db";
 import { qaFaultConfigs } from "@/db/schema";
 
 export const EXEMPT_QA_FAULT_ROUTES = [
@@ -73,7 +73,7 @@ function matchesRoutePattern(route: string, pattern: string | null): boolean {
 }
 
 export async function evaluateQaFaultConfig(
-  db: HesperiaDb,
+  db: HesperisDb,
   workspaceId: string,
   route: string
 ): Promise<QaFaultEvaluation> {

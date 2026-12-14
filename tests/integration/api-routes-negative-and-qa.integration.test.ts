@@ -77,11 +77,11 @@ describe("API Route-Level Negative Paths, RBAC/SoD, Isolation & QA Lab Anti-Lock
     }
 
     const globalForDb = globalThis as unknown as {
-      __hesperiaPgPool?: { end: () => Promise<void> };
+      __hesperisPgPool?: { end: () => Promise<void> };
     };
-    if (globalForDb.__hesperiaPgPool) {
-      await globalForDb.__hesperiaPgPool.end();
-      delete globalForDb.__hesperiaPgPool;
+    if (globalForDb.__hesperisPgPool) {
+      await globalForDb.__hesperisPgPool.end();
+      delete globalForDb.__hesperisPgPool;
     }
 
     await getTestPgPool().end();
@@ -102,7 +102,7 @@ describe("API Route-Level Negative Paths, RBAC/SoD, Isolation & QA Lab Anti-Lock
       ...options.headers,
     };
     if (options.token) {
-      headers["X-Hesperia-QA-Token"] = options.token;
+      headers["X-Hesperis-QA-Token"] = options.token;
     }
 
     const init: RequestInit = {
@@ -765,7 +765,7 @@ describe("API Route-Level Negative Paths, RBAC/SoD, Isolation & QA Lab Anti-Lock
         })
       );
       expect(gasFaultRes.status).toBe(429);
-      expect(gasFaultRes.headers.get("X-Hesperia-QA-Injected")).toBe("true");
+      expect(gasFaultRes.headers.get("X-Hesperis-QA-Injected")).toBe("true");
       const gasFaultBody = (await gasFaultRes.json()) as {
         error: { code: string };
         meta: { qaInjectedFault: boolean };
@@ -813,7 +813,7 @@ describe("API Route-Level Negative Paths, RBAC/SoD, Isolation & QA Lab Anti-Lock
         })
       );
       expect(blockedWorkspaceRes.status).toBe(504);
-      expect(blockedWorkspaceRes.headers.get("X-Hesperia-QA-Injected")).toBe(
+      expect(blockedWorkspaceRes.headers.get("X-Hesperis-QA-Injected")).toBe(
         "true"
       );
 
@@ -870,7 +870,7 @@ describe("API Route-Level Negative Paths, RBAC/SoD, Isolation & QA Lab Anti-Lock
         })
       );
       expect(firstBypassRes.status).toBe(201);
-      expect(firstBypassRes.headers.get("X-Hesperia-QA-Injected")).toBe("true");
+      expect(firstBypassRes.headers.get("X-Hesperis-QA-Injected")).toBe("true");
 
       // With idempotency active this would replay 201; with disableIdempotency=true it re-executes and hits 409 VERSION_CONFLICT
       const secondBypassRes = await oilMovementPost(

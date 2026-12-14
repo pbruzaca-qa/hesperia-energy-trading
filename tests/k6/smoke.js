@@ -1,7 +1,7 @@
 import http from "k6/http";
 import { check, sleep } from "k6";
 
-const BASE_URL = __ENV.HESPERIA_BASE_URL || "http://127.0.0.1:3000";
+const BASE_URL = __ENV.HESPERIS_BASE_URL || "http://127.0.0.1:3000";
 
 export const options = {
   vus: 1,
@@ -17,7 +17,7 @@ export default function () {
   check(healthRes, {
     "health status is 200": (r) => r.status === 200,
     "health correlation header present": (r) =>
-      Boolean(r.headers["X-Hesperia-Correlation-Id"]),
+      Boolean(r.headers["X-Hesperis-Correlation-Id"]),
   });
 
   const bootRes = http.post(`${BASE_URL}/api/v1/session/bootstrap`, "{}", {

@@ -1,7 +1,7 @@
 import http from "k6/http";
 import { check, fail } from "k6";
 
-const BASE_URL = __ENV.HESPERIA_BASE_URL || "http://127.0.0.1:3000";
+const BASE_URL = __ENV.HESPERIS_BASE_URL || "http://127.0.0.1:3000";
 
 http.setResponseCallback(http.expectedStatuses(200, 201, 409, 422));
 
@@ -23,14 +23,14 @@ export function setup() {
     fail(`Failed to bootstrap contention workspace: HTTP ${bootRes.status}`);
   }
 
-  const sessionCookie = bootRes.cookies?.hesperia_session?.[0]?.value;
+  const sessionCookie = bootRes.cookies?.hesperis_session?.[0]?.value;
   if (!sessionCookie) {
-    fail("Missing hesperia_session cookie from bootstrap response.");
+    fail("Missing hesperis_session cookie from bootstrap response.");
   }
 
   const authHeaders = {
     "Content-Type": "application/json",
-    Cookie: `hesperia_session=${sessionCookie}`,
+    Cookie: `hesperis_session=${sessionCookie}`,
   };
 
   const wsRes = http.get(`${BASE_URL}/api/v1/workspace`, {
@@ -126,7 +126,7 @@ export default function (data) {
     {
       headers: {
         "Content-Type": "application/json",
-        Cookie: `hesperia_session=${data.sessionCookie}`,
+        Cookie: `hesperis_session=${data.sessionCookie}`,
         "Idempotency-Key": `k6-sched-${__VU}-${__ITER}-${Date.now()}`,
       },
     }

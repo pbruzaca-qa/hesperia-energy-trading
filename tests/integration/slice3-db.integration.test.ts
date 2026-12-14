@@ -51,7 +51,7 @@ describe("Vertical Slice 3 — Trading, Pricing, SoD, Concurrency (SELECT ... FO
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Hesperia-QA-Token": token,
+        "X-Hesperis-QA-Token": token,
       },
     });
   }

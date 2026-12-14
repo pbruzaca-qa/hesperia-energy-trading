@@ -1,5 +1,5 @@
 import { and, gte, inArray, lt, sql } from "drizzle-orm";
-import type { HesperiaDb } from "@/db";
+import type { HesperisDb } from "@/db";
 import { workspaces } from "@/db/schema";
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -68,7 +68,7 @@ function checkInMemoryIpLimit(clientIp: string, nowMs: number): {
 }
 
 export async function enforceBootstrapRateLimit(
-  db: HesperiaDb,
+  db: HesperisDb,
   request: Request
 ): Promise<{
   allowed: boolean;
@@ -111,7 +111,7 @@ export async function enforceBootstrapRateLimit(
 }
 
 export async function purgeExpiredWorkspaces(
-  db: HesperiaDb,
+  db: HesperisDb,
   ttlDays: number = WORKSPACE_TTL_DAYS
 ): Promise<number> {
   const cutoff = new Date(Date.now() - ttlDays * 24 * 60 * 60 * 1000);
@@ -146,7 +146,7 @@ export async function purgeExpiredWorkspaces(
 }
 
 export async function maybePurgeExpiredWorkspaces(
-  db: HesperiaDb
+  db: HesperisDb
 ): Promise<number> {
   const shouldRun =
     process.env.VERCEL === "1" ||

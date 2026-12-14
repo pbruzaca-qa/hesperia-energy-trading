@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import type { HesperiaDb } from "@/db";
+import type { HesperisDb } from "@/db";
 import {
   actors,
   rolePermissions,
@@ -9,13 +9,13 @@ import {
   workspaces,
 } from "@/db/schema";
 import { recordAuditInTx } from "@/platform/audit/audit-service";
-import { HesperiaAppError } from "@/platform/http/envelope";
+import { HesperisAppError } from "@/platform/http/envelope";
 import {
   seedWorkspaceBaseline,
   type SeededWorkspaceSummary,
 } from "@/platform/seed/workspace-baseline";
 
-export const SESSION_COOKIE_NAME = "hesperia_session";
+export const SESSION_COOKIE_NAME = "hesperis_session";
 export const SESSION_TTL_HOURS = 24;
 export const MIN_SESSION_SECRET_LENGTH = 32;
 
@@ -118,7 +118,7 @@ export function extractSessionTokenFromRequest(request: Request): {
   source: "cookie" | "qa_header";
 } | null {
   if (isQaAutomationTokenAllowed()) {
-    const qaHeader = request.headers.get("X-Hesperia-QA-Token")?.trim();
+    const qaHeader = request.headers.get("X-Hesperis-QA-Token")?.trim();
     if (qaHeader) {
       return { token: qaHeader, source: "qa_header" };
     }
@@ -143,12 +143,12 @@ export function extractSessionTokenFromRequest(request: Request): {
 }
 
 export async function resolveAuthenticatedSession(
-  db: HesperiaDb,
+  db: HesperisDb,
   request: Request
 ): Promise<AuthenticatedContext> {
   const extracted = extractSessionTokenFromRequest(request);
   if (!extracted) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 401,
       code: "UNAUTHENTICATED",
       message: "Authentication required. Bootstrap a workspace session first.",
@@ -164,7 +164,7 @@ export async function resolveAuthenticatedSession(
     .limit(1);
 
   if (!sessionRow) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 401,
       code: "INVALID_SESSION",
       message: "Session token is invalid or unrecognized.",
@@ -172,7 +172,7 @@ export async function resolveAuthenticatedSession(
   }
 
   if (sessionRow.expiresAt.getTime() <= Date.now()) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 401,
       code: "INVALID_SESSION",
       message: "Session has expired. Please bootstrap a new session.",
@@ -186,7 +186,7 @@ export async function resolveAuthenticatedSession(
     .limit(1);
 
   if (!workspaceRow) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 401,
       code: "INVALID_SESSION",
       message: "Associated workspace was not found.",
@@ -206,7 +206,7 @@ export async function resolveAuthenticatedSession(
     .limit(1);
 
   if (!actorRow) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 401,
       code: "INVALID_SESSION",
       message: "Active actor for session is unavailable.",
@@ -225,7 +225,7 @@ export async function resolveAuthenticatedSession(
     .limit(1);
 
   if (!roleRow) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 401,
       code: "INVALID_SESSION",
       message: "Role definition for active actor is missing.",
@@ -284,7 +284,7 @@ export async function resolveAuthenticatedSession(
 }
 
 export async function bootstrapVisitorWorkspaceSession(
-  db: HesperiaDb,
+  db: HesperisDb,
   params?: {
     visitorKey?: string;
     isQaAutomation?: boolean;
@@ -301,7 +301,7 @@ export async function bootstrapVisitorWorkspaceSession(
 }> {
   const isQaAutomation = Boolean(params?.isQaAutomation);
   if (isQaAutomation && !isQaAutomationTokenAllowed()) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 403,
       code: "FORBIDDEN_RBAC",
       message: "QA automation session provisioning is disabled in this environment.",

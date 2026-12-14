@@ -11,7 +11,7 @@ type ErrorPageProps = {
 
 export default function ErrorPage({ error, reset }: ErrorPageProps) {
   useEffect(() => {
-    console.error("Hesperia UI boundary error", {
+    console.error("Hesperis Grid UI boundary error", {
       digest: error.digest ?? "none",
     });
   }, [error]);

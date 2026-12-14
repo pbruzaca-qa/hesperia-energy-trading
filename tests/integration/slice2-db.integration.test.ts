@@ -28,7 +28,7 @@ if (typeof process.loadEnvFile === "function") {
   }
 }
 
-describe("Vertical Slice 2 — Oil VCF, Gas, Power, Inspections & Clock Gate (hesperia_test)", () => {
+describe("Vertical Slice 2 — Oil VCF, Gas, Power, Inspections & Clock Gate (hesperis_test)", () => {
   const createdWorkspaceIds: string[] = [];
   let prevQaTokenEnv: string | undefined;
 
@@ -55,7 +55,7 @@ describe("Vertical Slice 2 — Oil VCF, Gas, Power, Inspections & Clock Gate (he
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Hesperia-QA-Token": token,
+        "X-Hesperis-QA-Token": token,
       },
     });
   }

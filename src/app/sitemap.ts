@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const SITE_URL = "https://hesperia-energy-trading.vercel.app";
+const SITE_URL = "https://hesperis-grid.vercel.app";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [

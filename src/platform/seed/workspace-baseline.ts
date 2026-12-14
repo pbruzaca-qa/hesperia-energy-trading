@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import type { HesperiaTransaction } from "@/db";
+import type { HesperisTransaction } from "@/db";
 import {
   actors,
   alarmEvents,
@@ -120,7 +120,7 @@ function addUtcDays(anchor: Date, days: number): Date {
 }
 
 async function ensureOrganizationSeed(
-  tx: HesperiaTransaction,
+  tx: HesperisTransaction,
   workspaceId: string
 ): Promise<{
   defaultActorId: string;
@@ -354,7 +354,7 @@ async function ensureOrganizationSeed(
 }
 
 export async function seedWorkspaceBaseline(
-  tx: HesperiaTransaction,
+  tx: HesperisTransaction,
   params: {
     workspaceId: string;
     simulatedNow: Date;
@@ -727,7 +727,7 @@ export async function seedWorkspaceBaseline(
       quoteCurrency: "USD",
       rate: "1.08450000",
       effectiveAt: simulatedNow,
-      sourceRef: "HESPERIA-FX-BASELINE",
+      sourceRef: "HESPERIS-FX-BASELINE",
     },
     {
       workspaceId,
@@ -735,7 +735,7 @@ export async function seedWorkspaceBaseline(
       quoteCurrency: "USD",
       rate: "1.26500000",
       effectiveAt: simulatedNow,
-      sourceRef: "HESPERIA-FX-BASELINE",
+      sourceRef: "HESPERIS-FX-BASELINE",
     },
     {
       workspaceId,
@@ -743,7 +743,7 @@ export async function seedWorkspaceBaseline(
       quoteCurrency: "USD",
       rate: "0.18500000",
       effectiveAt: simulatedNow,
-      sourceRef: "HESPERIA-FX-BASELINE",
+      sourceRef: "HESPERIS-FX-BASELINE",
     },
     {
       workspaceId,
@@ -751,7 +751,7 @@ export async function seedWorkspaceBaseline(
       quoteCurrency: "USD",
       rate: "0.00670000",
       effectiveAt: simulatedNow,
-      sourceRef: "HESPERIA-FX-BASELINE",
+      sourceRef: "HESPERIS-FX-BASELINE",
     },
   ]);
 
@@ -973,7 +973,7 @@ export async function seedWorkspaceBaseline(
  * transaction while preserving all prior audit_logs and active org/session links.
  */
 export async function resetWorkspaceOperationalData(
-  tx: HesperiaTransaction,
+  tx: HesperisTransaction,
   params: {
     workspaceId: string;
     nextResetEpoch: number;

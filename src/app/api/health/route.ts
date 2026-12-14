@@ -13,7 +13,7 @@ export async function GET() {
   return NextResponse.json(
     {
       status: dbHealth.ok ? "ok" : "degraded",
-      service: "hesperia-energy-trading",
+      service: "hesperis-grid",
       database: dbHealth.ok ? "connected" : "unavailable",
       latencyMs: dbHealth.latencyMs,
       recordedAt,
@@ -22,7 +22,7 @@ export async function GET() {
       status: statusCode,
       headers: {
         "Cache-Control": "no-store",
-        "X-Hesperia-Correlation-Id": correlationId,
+        "X-Hesperis-Correlation-Id": correlationId,
       },
     }
   );

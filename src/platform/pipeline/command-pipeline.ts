@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import type { NextResponse } from "next/server";
 import type { z } from "zod";
-import { getDb, type HesperiaDb, type HesperiaTransaction } from "@/db";
+import { getDb, type HesperisDb, type HesperisTransaction } from "@/db";
 import { idempotencyRecords } from "@/db/schema";
 import {
   recordAuditIndependent,
@@ -18,7 +18,7 @@ import {
   buildErrorResponse,
   buildSuccessResponse,
   computeCanonicalRequestHash,
-  HesperiaAppError,
+  HesperisAppError,
   type ErrorEnvelope,
   type ResponseMeta,
   type SuccessEnvelope,
@@ -52,9 +52,9 @@ export type ExecuteCommandParams<TInput, TOutput> = {
   requiredPermission?: string;
   inputSchema: z.ZodType<TInput>;
   rawInput: unknown;
-  db?: HesperiaDb;
+  db?: HesperisDb;
   handler: (params: {
-    tx: HesperiaTransaction;
+    tx: HesperisTransaction;
     ctx: AuthenticatedContext;
     input: TInput;
     correlationId: string;
@@ -74,12 +74,12 @@ function computeIdempotencyAdvisoryLockKey(
 
 async function safeRecordAuditIndependent(
   entry: AuditEntryInput,
-  db: HesperiaDb
+  db: HesperisDb
 ): Promise<void> {
   try {
     await recordAuditIndependent(entry, db);
   } catch (auditErr) {
-    console.error("[hesperia:audit] Failed to persist independent audit log", {
+    console.error("[hesperis:audit] Failed to persist independent audit log", {
       correlationId: entry.correlationId,
       action: entry.action,
       error: auditErr instanceof Error ? auditErr.message : "unknown",
@@ -91,10 +91,10 @@ export async function executeCommand<TInput, TOutput>(
   params: ExecuteCommandParams<TInput, TOutput>
 ): Promise<NextResponse<SuccessEnvelope<TOutput> | ErrorEnvelope>> {
   const correlationId =
-    params.request.headers.get("X-Hesperia-Correlation-Id")?.trim() ||
+    params.request.headers.get("X-Hesperis-Correlation-Id")?.trim() ||
     randomUUID();
 
-  let db: HesperiaDb;
+  let db: HesperisDb;
   try {
     db = params.db ?? getDb();
   } catch {
@@ -114,7 +114,7 @@ export async function executeCommand<TInput, TOutput>(
   try {
     ctx = await resolveAuthenticatedSession(db, params.request);
   } catch (err) {
-    if (err instanceof HesperiaAppError) {
+    if (err instanceof HesperisAppError) {
       return buildErrorResponse({
         status: err.status,
         code: err.code,
@@ -338,7 +338,7 @@ export async function executeCommand<TInput, TOutput>(
 
         if (existing) {
           if (existing.requestHash !== requestHash) {
-            throw new HesperiaAppError({
+            throw new HesperisAppError({
               status: 409,
               code: "IDEMPOTENCY_CONFLICT",
               message:
@@ -418,7 +418,7 @@ export async function executeCommand<TInput, TOutput>(
 
     return buildSuccessResponse(txOutcome);
   } catch (err) {
-    if (err instanceof HesperiaAppError) {
+    if (err instanceof HesperisAppError) {
       await safeRecordAuditIndependent(
         {
           workspaceId: ctx.workspace.id,

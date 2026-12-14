@@ -207,7 +207,7 @@ const STUDY_TRACKS: ReadonlyArray<{
         id: "t3-s2",
         title: "Chaos Monkey, Exploratory Seed & Auditor verification",
         detail:
-          "Run Exploratory Step (HESPERIA-EXP-42) and Chaos Monkey fault drills as ACT-ADM-01; switch to ACT-AUD-01 (Kauã Guarani) to inspect Dual Audit Trail and Refresh BI Overview.",
+          "Run Exploratory Step (HESPERIS-EXP-42) and Chaos Monkey fault drills as ACT-ADM-01; switch to ACT-AUD-01 (Kauã Guarani) to inspect Dual Audit Trail and Refresh BI Overview.",
       },
     ],
   },
@@ -338,7 +338,7 @@ const LAB_COMMS = [
     role: "Project Documentation & QA Support",
     tag: "TRACEABILITY",
     message:
-      "Every API response carries X-Hesperia-Correlation-Id and X-Hesperia-QA-Injected headers. Real-Data BI (/api/v1/reports/overview) aggregates live PostgreSQL state without fabricated numbers.",
+      "Every API response carries X-Hesperis-Correlation-Id and X-Hesperis-QA-Injected headers. Real-Data BI (/api/v1/reports/overview) aggregates live PostgreSQL state without fabricated numbers.",
   },
 ];
 
@@ -385,7 +385,7 @@ export function QaStudyHub({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface px-5 py-4">
           <div>
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-brand-primary">
-              HESPERIA LAB · QA STUDY HUB
+              HESPERIS GRID · QA STUDY HUB
             </p>
             <h2
               id="qa-study-hub-title"
@@ -453,10 +453,10 @@ export function QaStudyHub({
               <div className="space-y-5 text-sm text-ink-secondary">
                 <div className="space-y-2 rounded-lg border border-border bg-surface p-5">
                   <h3 className="text-base font-semibold text-ink-primary">
-                    What is Hesperia Energy &amp; Trading?
+                    What is Hesperis Grid?
                   </h3>
                   <p className="leading-relaxed">
-                    Hesperia Energy &amp; Trading is a simulated international
+                    Hesperis Grid is a simulated international
                     energy enterprise platform built explicitly as a{" "}
                     <strong className="font-semibold text-ink-primary">
                       System Under Test (SUT)
@@ -495,7 +495,7 @@ export function QaStudyHub({
                       collaborators in the Persona Strip and keep DevTools
                       (F12) Network open to inspect{" "}
                       <code className="font-mono">
-                        X-Hesperia-Correlation-Id
+                        X-Hesperis-Correlation-Id
                       </code>{" "}
                       and HTTP{" "}
                       <code className="font-mono">200/201/403/409/422</code>{" "}
@@ -671,7 +671,7 @@ export function QaStudyHub({
                       <code className="font-mono">/api/v1/telemetry</code> as{" "}
                       <code className="font-mono">ACT-ADM-01</code>. Execute
                       telemetry and confirm{" "}
-                      <code className="font-mono">X-Hesperia-QA-Injected: true</code>
+                      <code className="font-mono">X-Hesperis-QA-Injected: true</code>
                       , <code className="font-mono">QA_INJECTED_FAULT</code> in
                       audit logs, zero DB mutation, and that{" "}
                       <code className="font-mono">/api/v1/qa-lab/config</code>{" "}

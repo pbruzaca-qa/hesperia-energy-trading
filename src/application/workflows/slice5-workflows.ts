@@ -4,7 +4,7 @@ import {
 } from "@/platform/qa-lab/fault-injection";
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import type { HesperiaDb, HesperiaTransaction } from "@/db";
+import type { HesperisDb, HesperisTransaction } from "@/db";
 import {
   assetAvailabilityEvents,
   assets,
@@ -37,7 +37,7 @@ import {
   workspaces,
 } from "@/db/schema";
 import type { AuthenticatedContext } from "@/platform/auth/session";
-import { HesperiaAppError } from "@/platform/http/envelope";
+import { HesperisAppError } from "@/platform/http/envelope";
 import {
   calculateMtbfAndMttr,
   calculateOverlapSafeDowntimeHours,
@@ -62,7 +62,7 @@ function roundHalfUpBigInt(numerator: bigint, denominator: bigint): bigint {
 }
 
 async function resolveProcurementBudgetRow(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   wsId: string;
   costCenterId: string;
   fiscalYear: number;
@@ -141,14 +141,14 @@ async function resolveProcurementBudgetRow(params: {
   }
 
   if (expenseCandidates.length > 1) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Ambiguous procurement budget configuration: multiple EXPENSE budget rows exist for cost center ${costCenterId} in fiscal year ${fiscalYear}, and default account "${DEFAULT_PROCUREMENT_ACCOUNT_CODE}" was not matched.`,
     });
   }
 
-  throw new HesperiaAppError({
+  throw new HesperisAppError({
     status: 409,
     code: "STATE_CONFLICT",
     message: `Missing procurement budget configuration: no EXPENSE budget row found for cost center ${costCenterId} in fiscal year ${fiscalYear}.`,
@@ -156,7 +156,7 @@ async function resolveProcurementBudgetRow(params: {
 }
 
 export async function createPurchaseRequisition(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     costCenterId: string;
@@ -177,7 +177,7 @@ export async function createPurchaseRequisition(params: {
     .limit(1);
 
   if (!cc) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Cost center was not found in the active workspace.",
@@ -193,7 +193,7 @@ export async function createPurchaseRequisition(params: {
     .limit(1);
 
   if (!part) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Spare part was not found in the active workspace.",
@@ -214,7 +214,7 @@ export async function createPurchaseRequisition(params: {
       unitCostMinor: part.unitCostMinor,
     });
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -251,7 +251,7 @@ export async function createPurchaseRequisition(params: {
 }
 
 export async function reviewPurchaseRequisition(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   requisitionId: string;
   input: {
@@ -276,7 +276,7 @@ export async function reviewPurchaseRequisition(params: {
     .limit(1);
 
   if (!pr) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Purchase requisition was not found in the active workspace.",
@@ -284,7 +284,7 @@ export async function reviewPurchaseRequisition(params: {
   }
 
   if (pr.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Purchase requisition version conflict. Expected ${input.expectedVersion}, actual ${pr.version}.`,
@@ -292,7 +292,7 @@ export async function reviewPurchaseRequisition(params: {
   }
 
   if (pr.status !== "PENDING_APPROVAL") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Purchase requisition in status "${pr.status}" cannot be reviewed.`,
@@ -300,7 +300,7 @@ export async function reviewPurchaseRequisition(params: {
   }
 
   if (pr.requesterActorId === ctx.actor.id) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 403,
       code: "SOD_VIOLATION",
       message:
@@ -312,7 +312,7 @@ export async function reviewPurchaseRequisition(params: {
     input.decision === "APPROVE" &&
     pr.estimatedAmountMinor > ctx.role.approvalLimitMinor
   ) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 403,
       code: "APPROVAL_LIMIT_EXCEEDED",
       message: `Requisition estimate (${pr.estimatedAmountMinor} minor ${pr.currency}) exceeds role ${ctx.role.code} approval limit (${ctx.role.approvalLimitMinor} minor).`,
@@ -323,7 +323,7 @@ export async function reviewPurchaseRequisition(params: {
     input.decision === "REJECT" &&
     (!input.rejectionReason || input.rejectionReason.trim().length < 3)
   ) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -361,7 +361,7 @@ export async function reviewPurchaseRequisition(params: {
 }
 
 export async function createPurchaseOrder(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     purchaseRequisitionId: string;
@@ -386,7 +386,7 @@ export async function createPurchaseOrder(params: {
     .limit(1);
 
   if (!pr) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Purchase requisition was not found in the active workspace.",
@@ -394,7 +394,7 @@ export async function createPurchaseOrder(params: {
   }
 
   if (pr.version !== input.expectedPrVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Purchase requisition version conflict. Expected ${input.expectedPrVersion}, actual ${pr.version}.`,
@@ -402,7 +402,7 @@ export async function createPurchaseOrder(params: {
   }
 
   if (pr.status !== "APPROVED") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Purchase requisition must be APPROVED before issuing a PO. Current status: "${pr.status}".`,
@@ -418,7 +418,7 @@ export async function createPurchaseOrder(params: {
     .limit(1);
 
   if (!supplier) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Supplier was not found in the active workspace.",
@@ -426,7 +426,7 @@ export async function createPurchaseOrder(params: {
   }
 
   if (!supplier.isActive) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Supplier ${supplier.code} is inactive.`,
@@ -450,7 +450,7 @@ export async function createPurchaseOrder(params: {
       budgetRow.allocatedMinor -
       budgetRow.committedMinor -
       budgetRow.actualMinor;
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `PO commitment (${pr.estimatedAmountMinor} minor) exceeds remaining budget (${Math.max(0, remaining)} minor).`,
@@ -511,7 +511,7 @@ export async function createPurchaseOrder(params: {
 }
 
 export async function receivePurchaseOrderGoods(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   purchaseOrderId: string;
   input: {
@@ -537,7 +537,7 @@ export async function receivePurchaseOrderGoods(params: {
     .limit(1);
 
   if (!po) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Purchase order was not found in the active workspace.",
@@ -545,7 +545,7 @@ export async function receivePurchaseOrderGoods(params: {
   }
 
   if (po.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Purchase order version conflict. Expected ${input.expectedVersion}, actual ${po.version}.`,
@@ -553,7 +553,7 @@ export async function receivePurchaseOrderGoods(params: {
   }
 
   if (po.status !== "OPEN" && po.status !== "PARTIALLY_RECEIVED") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Purchase order in status "${po.status}" cannot receive goods.`,
@@ -568,7 +568,7 @@ export async function receivePurchaseOrderGoods(params: {
       "Received quantity"
     );
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -577,7 +577,7 @@ export async function receivePurchaseOrderGoods(params: {
   }
 
   if (recvScaled <= 0n) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: "Received quantity must be strictly positive.",
@@ -590,7 +590,7 @@ export async function receivePurchaseOrderGoods(params: {
 
   if (nextRecvScaled > orderedScaled) {
     const remaining = orderedScaled - prevRecvScaled;
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Received quantity (${formatScaledDecimal(recvScaled, 4)}) exceeds remaining PO balance (${formatScaledDecimal(remaining, 4)}).`,
@@ -697,7 +697,7 @@ export async function receivePurchaseOrderGoods(params: {
 }
 
 export async function recordRiskAssessment(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     facilityId: string;
@@ -721,7 +721,7 @@ export async function recordRiskAssessment(params: {
     .limit(1);
 
   if (!facility) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Facility was not found in the active workspace.",
@@ -740,7 +740,7 @@ export async function recordRiskAssessment(params: {
     .limit(1);
 
   if (existing) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Risk assessment code "${input.code}" already exists in this workspace.`,
@@ -754,7 +754,7 @@ export async function recordRiskAssessment(params: {
       impactScore: input.impactScore,
     });
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: err instanceof Error ? err.message : "Invalid risk scores.",
@@ -787,7 +787,7 @@ export async function recordRiskAssessment(params: {
 }
 
 export async function recordHseIncident(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     facilityId: string;
@@ -809,7 +809,7 @@ export async function recordHseIncident(params: {
     .limit(1);
 
   if (!facility) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Facility was not found in the active workspace.",
@@ -824,7 +824,7 @@ export async function recordHseIncident(params: {
       .limit(1);
 
     if (!asset) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 404,
         code: "NOT_FOUND",
         message: "Asset was not found in the active workspace.",
@@ -832,7 +832,7 @@ export async function recordHseIncident(params: {
     }
 
     if (asset.facilityId !== facility.id) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 422,
         code: "VALIDATION_ERROR",
         message: "Selected asset does not belong to the specified facility.",
@@ -866,7 +866,7 @@ export async function recordHseIncident(params: {
 }
 
 export async function addDocumentVersion(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     documentId: string;
@@ -887,7 +887,7 @@ export async function addDocumentVersion(params: {
     .limit(1);
 
   if (!doc) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Document was not found in the active workspace.",
@@ -895,7 +895,7 @@ export async function addDocumentVersion(params: {
   }
 
   if (doc.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Document version conflict. Expected ${input.expectedVersion}, actual ${doc.version}.`,
@@ -906,7 +906,7 @@ export async function addDocumentVersion(params: {
   try {
     checksumSha256 = computeDocumentChecksumSha256(input.contentSummary);
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -947,7 +947,7 @@ export async function addDocumentVersion(params: {
 }
 
 export async function triggerExploratoryScenario(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     seed: string;
@@ -965,7 +965,7 @@ export async function triggerExploratoryScenario(params: {
     .limit(1);
 
   if (!ws) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Workspace was not found.",
@@ -979,7 +979,7 @@ export async function triggerExploratoryScenario(params: {
       stepIndex: input.stepIndex,
     });
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -1051,7 +1051,7 @@ export async function triggerExploratoryScenario(params: {
 }
 
 export async function recordQaExecution(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     scenario: string;
@@ -1091,7 +1091,7 @@ export async function recordQaExecution(params: {
 }
 
 export async function buildWorkspaceBiReport(
-  db: HesperiaDb,
+  db: HesperisDb,
   ctx: AuthenticatedContext,
   options?: { simulateStaleBalance?: boolean }
 ) {

@@ -1,15 +1,15 @@
-type HesperiaLogoProps = {
+type HesperisLogoProps = {
   variant?: "hero" | "header" | "mark";
   className?: string;
 };
 
-export function HesperiaLogo({
+export function HesperisLogo({
   variant = "mark",
   className = "",
-}: HesperiaLogoProps) {
+}: HesperisLogoProps) {
   const iconClass =
     variant === "hero"
-      ? "h-40 w-40 sm:h-48 sm:w-48 drop-shadow-[0_12px_20px_rgba(15,23,42,0.14)]"
+      ? "h-24 w-24 sm:h-28 sm:w-28"
       : variant === "header"
         ? "h-7 w-7 shrink-0"
         : "h-8 w-8 shrink-0";
@@ -43,16 +43,15 @@ export function HesperiaLogo({
     return (
       <div className={`inline-flex flex-col items-center ${className}`}>
         {mark}
-        <div
-          aria-hidden="true"
-          className="mt-1 h-2.5 w-28 rounded-full bg-ink-primary/10 blur-[5px]"
-        />
         <div className="mt-4 text-center">
-          <h1 className="text-3xl font-medium tracking-[0.28em] text-ink-primary sm:text-4xl">
-            HESPERIA
+          <h1
+            translate="no"
+            className="notranslate text-2xl font-medium tracking-[0.26em] text-ink-primary sm:text-4xl"
+          >
+            HESPERIS GRID
           </h1>
-          <p className="mt-1 text-xs font-medium tracking-[0.34em] text-ink-secondary">
-            ENERGY &amp; TRADING
+          <p className="mt-1.5 text-xs font-medium tracking-[0.26em] text-ink-secondary">
+            ENERGY · TRADING · QA LAB
           </p>
         </div>
       </div>
@@ -60,14 +59,17 @@ export function HesperiaLogo({
   }
 
   return (
-    <span className={`inline-flex items-center gap-2.5 ${className}`}>
+    <span
+      translate="no"
+      className={`notranslate inline-flex items-center gap-2.5 ${className}`}
+    >
       {mark}
       <span className="leading-none text-left">
         <span className="block text-sm font-medium tracking-[0.2em] text-ink-primary">
-          HESPERIA
+          HESPERIS GRID
         </span>
         <span className="mt-0.5 block text-[9px] font-medium tracking-[0.22em] text-ink-secondary">
-          ENERGY &amp; TRADING
+          ENERGY · TRADING · QA
         </span>
       </span>
     </span>

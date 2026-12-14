@@ -2,7 +2,7 @@ import http from "k6/http";
 import { check, fail, sleep } from "k6";
 import { Trend } from "k6/metrics";
 
-const BASE_URL = __ENV.HESPERIA_BASE_URL || "http://127.0.0.1:3000";
+const BASE_URL = __ENV.HESPERIS_BASE_URL || "http://127.0.0.1:3000";
 
 const epHealthDuration = new Trend("ep_health_duration", true);
 const epWorkspaceDuration = new Trend("ep_workspace_duration", true);
@@ -66,13 +66,13 @@ export function setup() {
       fail(`Bootstrap failed in setup (${i}): HTTP ${bootRes.status}`);
     }
 
-    const sessionCookie = bootRes.cookies?.hesperia_session?.[0]?.value;
+    const sessionCookie = bootRes.cookies?.hesperis_session?.[0]?.value;
     if (!sessionCookie) {
-      fail(`Missing hesperia_session cookie in setup (${i}).`);
+      fail(`Missing hesperis_session cookie in setup (${i}).`);
     }
 
     const wsRes = http.get(`${BASE_URL}/api/v1/workspace`, {
-      headers: { Cookie: `hesperia_session=${sessionCookie}` },
+      headers: { Cookie: `hesperis_session=${sessionCookie}` },
     });
     if (wsRes.status !== 200) {
       fail(`Workspace snapshot failed in setup (${i}): HTTP ${wsRes.status}`);
@@ -95,7 +95,7 @@ function pickSession(data) {
 
 export function readFlow(data) {
   const sess = pickSession(data);
-  const headers = { Cookie: `hesperia_session=${sess.sessionCookie}` };
+  const headers = { Cookie: `hesperis_session=${sess.sessionCookie}` };
 
   const healthRes = http.get(`${BASE_URL}/api/health`);
   epHealthDuration.add(healthRes.timings.duration);
@@ -130,7 +130,7 @@ export function writeAndReplayFlow(data) {
   });
   const headers = {
     "Content-Type": "application/json",
-    Cookie: `hesperia_session=${sess.sessionCookie}`,
+    Cookie: `hesperis_session=${sess.sessionCookie}`,
     "Idempotency-Key": idempKey,
   };
 
@@ -161,7 +161,7 @@ export function writeAndReplayFlow(data) {
 
 export function burstFlow(data) {
   const sess = pickSession(data);
-  const headers = { Cookie: `hesperia_session=${sess.sessionCookie}` };
+  const headers = { Cookie: `hesperis_session=${sess.sessionCookie}` };
 
   const healthRes = http.get(`${BASE_URL}/api/health`);
   epHealthDuration.add(healthRes.timings.duration);

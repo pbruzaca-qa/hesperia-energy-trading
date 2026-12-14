@@ -1,6 +1,6 @@
 "use client";
 
-import { HesperiaLogo } from "./HesperiaLogo";
+import { HesperisLogo } from "./HesperisLogo";
 import {
   IconActivity,
   IconAlertTriangle,
@@ -12,7 +12,7 @@ import {
   IconUserBadge,
   IconWrench,
   IconXCircle,
-} from "./HesperiaIcons";
+} from "./HesperisIcons";
 import { SiteFooter } from "./SiteFooter";
 import {
   useCallback,
@@ -691,11 +691,11 @@ const autoBootstrapAttemptedRef = useRef(false);
           });
           const payload = (await res.json()) as ApiEnvelope<unknown>;
           const correlationId =
-            res.headers.get("X-Hesperia-Correlation-Id") ??
+            res.headers.get("X-Hesperis-Correlation-Id") ??
             payload.meta?.correlationId ??
             "n/a";
           const qaInjectedFault =
-            res.headers.get("X-Hesperia-QA-Injected") === "true" ||
+            res.headers.get("X-Hesperis-QA-Injected") === "true" ||
             Boolean(payload.meta?.qaInjectedFault);
 
           await refreshWorkspace();
@@ -774,11 +774,11 @@ const autoBootstrapAttemptedRef = useRef(false);
 
       const payload = (await res.json()) as ApiEnvelope<T>;
       const correlationId =
-        res.headers.get("X-Hesperia-Correlation-Id") ??
+        res.headers.get("X-Hesperis-Correlation-Id") ??
         payload.meta?.correlationId ??
         "n/a";
       const qaInjectedFault =
-        res.headers.get("X-Hesperia-QA-Injected") === "true" ||
+        res.headers.get("X-Hesperis-QA-Injected") === "true" ||
         Boolean(payload.meta?.qaInjectedFault);
 
       await refreshWorkspace();
@@ -1087,12 +1087,12 @@ const autoBootstrapAttemptedRef = useRef(false);
                 data-testid="back-to-landing-btn"
                 onClick={onBackToLanding}
                 className="whitespace-nowrap rounded transition-opacity hover:opacity-80"
-                title="Return to Hesperia entry screen"
+                title="Return to Hesperis Grid entry screen"
               >
-                <HesperiaLogo variant="header" />
+                <HesperisLogo variant="header" />
               </button>
             ) : (
-              <HesperiaLogo variant="header" />
+              <HesperisLogo variant="header" />
             )}
           </div>
 
@@ -1318,7 +1318,7 @@ const autoBootstrapAttemptedRef = useRef(false);
                 </span>
                 {feedback.qaInjectedFault ? (
                   <span className="rounded border border-semantic-warn/40 bg-amber-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-semantic-warn">
-                    X-Hesperia-QA-Injected: true
+                    X-Hesperis-QA-Injected: true
                   </span>
                 ) : null}
               </div>

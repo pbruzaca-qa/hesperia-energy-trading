@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, ne } from "drizzle-orm";
-import type { HesperiaTransaction } from "@/db";
+import type { HesperisTransaction } from "@/db";
 import {
   budgets,
   chartOfAccounts,
@@ -16,7 +16,7 @@ import {
   trades,
 } from "@/db/schema";
 import type { AuthenticatedContext } from "@/platform/auth/session";
-import { HesperiaAppError } from "@/platform/http/envelope";
+import { HesperisAppError } from "@/platform/http/envelope";
 import {
   assertBalancedJournalLines,
   assertCurrencyCode,
@@ -26,7 +26,7 @@ import {
 } from "@/platform/precision-kernel";
 
 export async function createAndFinalizeSettlement(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     scheduleId: string;
@@ -44,7 +44,7 @@ export async function createAndFinalizeSettlement(params: {
     .limit(1);
 
   if (!sched) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Schedule was not found in the active workspace.",
@@ -52,7 +52,7 @@ export async function createAndFinalizeSettlement(params: {
   }
 
   if (sched.status !== "DELIVERED" && sched.status !== "PARTIAL_DEVIATION") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Schedule must be DELIVERED or PARTIAL_DEVIATION before settlement. Current status: "${sched.status}".`,
@@ -72,7 +72,7 @@ export async function createAndFinalizeSettlement(params: {
     .limit(1);
 
   if (existing) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Schedule ${sched.scheduleNumber} already has finalized settlement ${existing.settlementNumber}.`,
@@ -95,7 +95,7 @@ export async function createAndFinalizeSettlement(params: {
     "Delivered quantity"
   );
   if (deliveredScaled <= 0n) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: "Cannot settle a schedule with zero delivered quantity.",
@@ -110,7 +110,7 @@ export async function createAndFinalizeSettlement(params: {
       adjustmentMinor: input.adjustmentMinor ?? 0,
     });
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message:
@@ -148,7 +148,7 @@ export async function createAndFinalizeSettlement(params: {
 }
 
 export async function createInvoiceFromSettlement(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     settlementId: string;
@@ -171,7 +171,7 @@ export async function createInvoiceFromSettlement(params: {
     .limit(1);
 
   if (!sett) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Settlement was not found in the active workspace.",
@@ -179,7 +179,7 @@ export async function createInvoiceFromSettlement(params: {
   }
 
   if (sett.status !== "FINALIZED") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Settlement must be FINALIZED before invoicing. Current status: "${sett.status}".`,
@@ -199,7 +199,7 @@ export async function createInvoiceFromSettlement(params: {
     .limit(1);
 
   if (existingInv) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Settlement ${sett.settlementNumber} already has invoice ${existingInv.invoiceNumber}.`,
@@ -218,7 +218,7 @@ export async function createInvoiceFromSettlement(params: {
     .limit(1);
 
   if (!cc) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Cost center was not found in the active workspace.",
@@ -237,7 +237,7 @@ export async function createInvoiceFromSettlement(params: {
 
   const dueDate = new Date(input.dueAt);
   if (dueDate.getTime() < ctx.workspace.simulatedNow.getTime()) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: "Invoice due date cannot precede current simulated clock.",
@@ -250,7 +250,7 @@ export async function createInvoiceFromSettlement(params: {
       (input.originalCurrency ?? sett.currency).toUpperCase()
     );
   } catch (err) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: err instanceof Error ? err.message : "Unsupported currency.",
@@ -275,7 +275,7 @@ export async function createInvoiceFromSettlement(params: {
       .limit(1);
 
     if (!fxRow) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 422,
         code: "VALIDATION_ERROR",
         message: `Missing FX rate for ${origCurrency}/USD.`,
@@ -303,7 +303,7 @@ export async function createInvoiceFromSettlement(params: {
       });
       reportingAmountMinor = fxConv.convertedAmountMinor;
     } catch (err) {
-      throw new HesperiaAppError({
+      throw new HesperisAppError({
         status: 422,
         code: "VALIDATION_ERROR",
         message:
@@ -314,7 +314,7 @@ export async function createInvoiceFromSettlement(params: {
     input.originalAmountMinor !== undefined &&
     input.originalAmountMinor !== sett.netAmountMinor
   ) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `USD invoice amount (${input.originalAmountMinor}) must match settlement net amount (${sett.netAmountMinor}).`,
@@ -354,7 +354,7 @@ export async function createInvoiceFromSettlement(params: {
 }
 
 async function postBalancedJournalEntry(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   sourceEntityType: string;
   sourceEntityId: string;
@@ -415,7 +415,7 @@ async function postBalancedJournalEntry(params: {
 }
 
 export async function approveAndIssueInvoice(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   invoiceId: string;
   input: {
@@ -433,7 +433,7 @@ export async function approveAndIssueInvoice(params: {
     .limit(1);
 
   if (!inv) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Invoice was not found in the active workspace.",
@@ -441,7 +441,7 @@ export async function approveAndIssueInvoice(params: {
   }
 
   if (inv.version !== input.expectedVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Invoice version conflict. Expected ${input.expectedVersion}, actual ${inv.version}.`,
@@ -449,7 +449,7 @@ export async function approveAndIssueInvoice(params: {
   }
 
   if (inv.status !== "DRAFT") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Invoice in status "${inv.status}" cannot be issued.`,
@@ -457,7 +457,7 @@ export async function approveAndIssueInvoice(params: {
   }
 
   if (inv.requesterActorId === ctx.actor.id) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 403,
       code: "SOD_VIOLATION",
       message:
@@ -466,7 +466,7 @@ export async function approveAndIssueInvoice(params: {
   }
 
   if (inv.reportingAmountMinor > ctx.role.approvalLimitMinor) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 403,
       code: "APPROVAL_LIMIT_EXCEEDED",
       message: `Invoice reporting amount (${inv.reportingAmountMinor} minor USD) exceeds role ${ctx.role.code} approval limit (${ctx.role.approvalLimitMinor} minor USD).`,
@@ -508,7 +508,7 @@ export async function approveAndIssueInvoice(params: {
 
     if (budgetRow) {
       if (budgetRow.actualMinor + amtUsd > budgetRow.allocatedMinor) {
-        throw new HesperiaAppError({
+        throw new HesperisAppError({
           status: 422,
           code: "VALIDATION_ERROR",
           message: `AP invoice (${amtUsd} minor USD) exceeds remaining budget allocation (${budgetRow.allocatedMinor - budgetRow.actualMinor} minor USD).`,
@@ -585,7 +585,7 @@ export async function approveAndIssueInvoice(params: {
 }
 
 export async function postPayment(params: {
-  tx: HesperiaTransaction;
+  tx: HesperisTransaction;
   ctx: AuthenticatedContext;
   input: {
     invoiceId: string;
@@ -605,7 +605,7 @@ export async function postPayment(params: {
     .limit(1);
 
   if (!inv) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 404,
       code: "NOT_FOUND",
       message: "Invoice was not found in the active workspace.",
@@ -613,7 +613,7 @@ export async function postPayment(params: {
   }
 
   if (inv.version !== input.expectedInvoiceVersion) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "VERSION_CONFLICT",
       message: `Invoice version conflict. Expected ${input.expectedInvoiceVersion}, actual ${inv.version}.`,
@@ -621,7 +621,7 @@ export async function postPayment(params: {
   }
 
   if (inv.status !== "ISSUED" && inv.status !== "PARTIALLY_PAID") {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 409,
       code: "STATE_CONFLICT",
       message: `Cannot post payment on invoice in status "${inv.status}".`,
@@ -630,7 +630,7 @@ export async function postPayment(params: {
 
   const remainingOrig = inv.originalAmountMinor - inv.paidAmountMinor;
   if (input.amountMinor <= 0 || input.amountMinor > remainingOrig) {
-    throw new HesperiaAppError({
+    throw new HesperisAppError({
       status: 422,
       code: "VALIDATION_ERROR",
       message: `Payment amount (${input.amountMinor}) must be > 0 and <= open balance (${remainingOrig} minor ${inv.originalCurrency}).`,

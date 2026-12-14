@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { receivePurchaseOrderGoods } from "@/application/workflows/slice5-workflows";
-import { HesperiaAppError } from "@/platform/http/envelope";
+import { HesperisAppError } from "@/platform/http/envelope";
 import { executeCommand } from "@/platform/pipeline/command-pipeline";
 import { readJsonBody } from "@/platform/pipeline/query-helper";
 
@@ -32,7 +32,7 @@ export async function POST(
     rawInput,
     handler: async ({ tx, ctx, input }) => {
       if (!uuidParamSchema.safeParse(id).success) {
-        throw new HesperiaAppError({
+        throw new HesperisAppError({
           status: 404,
           code: "NOT_FOUND",
           message: "Purchase order was not found in the active workspace.",

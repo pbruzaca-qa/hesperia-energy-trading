@@ -259,7 +259,7 @@ export function Slice5EnterprisePanel(props: Slice5EnterprisePanelProps) {
   );
 
   // Exploratory & QA Executions & BI states
-  const [expSeed, setExpSeed] = useState("HESPERIA-EXP-42");
+  const [expSeed, setExpSeed] = useState("HESPERIS-EXP-42");
   const [expStep, setExpStep] = useState("0");
 
   const [qaScenario, setQaScenario] = useState("E2E-SLICE5-VERIFICATION");
