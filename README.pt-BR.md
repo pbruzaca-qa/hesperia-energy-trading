@@ -1,76 +1,65 @@
-# Hesperis Grid
+# Hesperis Grid — Plataforma Corporativa de Energia, Trading & Simulação de QA
 
-🌐 **Idioma:** [English](README.md) | **Português (Brasil)**
+🌐 **Idioma:** [English](./README.md) | **Português (Brasil)**
 
 [![API & Quality Suite (Vitest)](https://github.com/pbruzaca-qa/hesperis-grid/actions/workflows/api-suite.yml/badge.svg)](https://github.com/pbruzaca-qa/hesperis-grid/actions/workflows/api-suite.yml)
 [![E2E Suite (Playwright)](https://github.com/pbruzaca-qa/hesperis-grid/actions/workflows/e2e-suite.yml/badge.svg)](https://github.com/pbruzaca-qa/hesperis-grid/actions/workflows/e2e-suite.yml)
 [![Performance Suite (k6)](https://github.com/pbruzaca-qa/hesperis-grid/actions/workflows/performance-suite.yml/badge.svg)](https://github.com/pbruzaca-qa/hesperis-grid/actions/workflows/performance-suite.yml)
 
+> **Aviso de Simulação e Cookies:** Todas as instalações, contrapartes, contratos e registros financeiros são 100% fictícios. Utiliza apenas um cookie técnico de sessão estritamente necessário (`hesperis_session`) — sem cookies de rastreamento ou analytics.
+
+Plataforma corporativa internacional simulada do setor de energia e *System Under Test* (SUT) transversal de Garantia da Qualidade (QA), construída com **Next.js 16.5**, **React 19**, **TypeScript 6**, **Tailwind CSS**, **Drizzle ORM** e **PostgreSQL 16**.
+
 **Aplicação em Produção:** [https://hesperis-grid.vercel.app](https://hesperis-grid.vercel.app)
 
-Plataforma corporativa internacional simulada do setor de energia e *System Under Test* (SUT)
-transversal de Garantia da Qualidade (QA), cobrindo **Óleo**, **Gás**, **Geração de Energia**,
-**Gestão de Ativos**, **Mesa de Trading**, **Financeiro em Partidas Dobradas**, **Supply Chain & Governança**,
-**QA Study Hub** integrado e **Chaos Monkey / QA Lab**.
-
-> **Aviso de Simulação e Cookies:** Todas as instalações, ativos, contrapartes, pessoas,
-> contratos, leituras operacionais e registros financeiros são inteiramente fictícios.
-> Utiliza apenas um cookie técnico de sessão estritamente necessário (`hesperis_session`)
-> para isolamento do workspace — sem cookies de rastreamento, anúncios ou analytics.
+---
 
 ## Destaques
 
-- **Workspaces Isolados em 1 Clique:** Seed determinístico de 12 meses (`53` tabelas PostgreSQL) por sessão de visitante.
-- **Pirâmide de QA em 4 Camadas:** Unitários (`27`), Integração & HTTP Negativos (`18`), Playwright E2E (`5` specs) e Grafana `k6` (Smoke, Carga 20 VUs e Contenção `SELECT ... FOR UPDATE`).
-- **Controles de Borda e Concorrência:** Idempotência com `pg_advisory_xact_lock`, precisão financeira `BIGINT`, cabeçalhos CSP/HSTS e rate limiting no bootstrap.
+- **Sandboxes Isolados em 1 Clique:** Seed determinístico de 12 meses em **53 tabelas PostgreSQL** (`0000`–`0004`) por `hesperis_session`.
+- **7 Domínios Corporativos:** Óleo (VCF), Gás (`Sm³`/`MMBtu`), Energia, Ativos (`MTBF`/`MTTR`, relógio simulado), Energy Trading, Financeiro em Partidas Dobradas (`BIGINT`, FX) e Supply Chain & Governança.
+- **Concorrência e Segurança de Borda:** Idempotência com `pg_advisory_xact_lock`, `SELECT ... FOR UPDATE`, `SESSION_SECRET` (`32+` chars), cabeçalhos CSP/HSTS e rate limiting no bootstrap.
+- **Ferramentas de QA Integradas:** Interface **Light Precision** (ISA-101 / HP-HMI), **QA Study Hub** (7 seções), **Modo Exploratório** com seed e **Chaos Monkey / QA Lab**.
 
-## Setup Local Rápido (Docker + PowerShell)
+---
 
-1. Copie `.env.example` para `.env` e defina `SESSION_SECRET` com **ao menos 32 caracteres**:
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-2. Suba o PostgreSQL 16 (`hesperis_dev` na porta `55432` e `hesperis_test` na `55433`) e instale as dependências:
-   ```powershell
-   docker compose up -d
-   npm ci
-   ```
-3. Aplique as migrações Drizzle (`0000`–`0004`) nos dois bancos:
-   ```powershell
-   npm.cmd run db:migrate
-   $env:DRIZZLE_USE_TEST_DB = "true"; npm.cmd run db:migrate; Remove-Item Env:DRIZZLE_USE_TEST_DB
-   ```
+## Portões de Qualidade Automatizados
 
-## Quality Gate Local
+| Suíte | Ferramenta | Cobertura | Workflow & Artefato |
+| --- | --- | --- | --- |
+| **Estática, Unitária e Integração** | `tsc`, `ESLint`, `Vitest` + `PostgreSQL 16` | `typecheck`, `lint`, Unitários (`7` arquivos / `27` testes), Integração & HTTP Negativos (`8` arquivos / `18` testes nas Fatias 1–5) | [`.github/workflows/api-suite.yml`](./.github/workflows/api-suite.yml) (`api-test-reports`) |
+| **E2E em Navegador** | `Playwright` (Chromium) | **5 specs full-stack** (`slice1.spec.ts`–`slice5.spec.ts`) contra `next start` + PostgreSQL 16 | [`.github/workflows/e2e-suite.yml`](./.github/workflows/e2e-suite.yml) (`playwright-e2e-reports`) |
+| **Performance e Contenção** | `Grafana k6` | `smoke.js`, `load.js` (`20` VUs de pico, 3 cenários) e `contention.js` (`5` VUs em `SELECT ... FOR UPDATE`, zero `5xx`) | [`.github/workflows/performance-suite.yml`](./.github/workflows/performance-suite.yml) (`k6-performance-reports`) |
 
-```powershell
-npm.cmd run typecheck
-npm.cmd run lint
-npm.cmd run build
-npm.cmd run test:unit
-npm.cmd run test:integration
-npm.cmd run test:e2e
-```
+**Baseline Verificado em Produção (`v1.0.4`, Lighthouse):** Desktop **100** Perf / **100** A11y / **100** Best Practices / **100** SEO (`12` reqs · `163 KiB`) · Mobile **77** Perf / **100** A11y / **100** BP / **100** SEO · `0` vulnerabilidades críticas/altas em runtime (`npm audit`).
 
-Com o servidor de produção ativo (`npm.cmd run start`), execute as suítes `k6`:
+---
+
+## Início Rápido
+
+Copie `.env.example` para `.env` (defina `SESSION_SECRET` com `32+` caracteres), suba o PostgreSQL 16 (`55432`/`55433`), aplique as migrações e valide *(Windows PowerShell)*:
 
 ```powershell
-npm.cmd run test:k6:smoke
-npm.cmd run test:k6
-npm.cmd run test:k6:contention
+Copy-Item .env.example .env
+docker compose up -d; npm ci
+npm.cmd run db:migrate
+$env:DRIZZLE_USE_TEST_DB = "true"; npm.cmd run db:migrate; Remove-Item Env:DRIZZLE_USE_TEST_DB
+
+npm.cmd run typecheck; npm.cmd run lint; npm.cmd run build
+npm.cmd run test:unit; npm.cmd run test:integration; npm.cmd run test:e2e
 ```
 
-Para apontar para um ambiente publicado via `HESPERIS_BASE_URL`:
+*Com `npm.cmd run start` ativo, execute `test:k6:smoke`, `test:k6` ou `test:k6:contention` (use `HESPERIS_BASE_URL` para alvos remotos).*
 
-```powershell
-$env:HESPERIS_BASE_URL = "https://hesperis-grid.vercel.app"; npm.cmd run test:k6:smoke; Remove-Item Env:HESPERIS_BASE_URL
-```
+---
 
-## Índice de Documentação
+## Documentação
 
-- [`docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore`](./docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore) — Lore do ecossistema (**Graias Lab ↔ Graias Fintech ↔ Hesperis Grid**), `@hermes-hesperis` e normas ISA-101 / HP-HMI.
-- [`docs/ARCHITECTURE_DECISIONS.md`](docs/ARCHITECTURE_DECISIONS.md) — Registro formal de decisões de engenharia das Etapas 1–9 e rebranding.
-- [`docs/QA_AND_SECURITY.md`](docs/QA_AND_SECURITY.md) — Estado completo por etapa, pirâmide de QA em 4 camadas, segurança de borda e `npm audit`.
-- [`docs/PRODUCTION_RUNBOOK.md`](docs/PRODUCTION_RUNBOOK.md) — Operação em produção, janela de 6h do Neon Free, proteção do bootstrap e rollback.
-- [`README.md`](README.md) — English version of this documentation.
-- [`LICENSE`](LICENSE) — Termos de uso do repositório (`All Rights Reserved`).
+> A documentação técnica detalhada do repositório é mantida em inglês.
+
+- [`docs/ARCHITECTURE_DECISIONS.md`](./docs/ARCHITECTURE_DECISIONS.md) — Decisões de engenharia das Etapas 1–9 e `v1.0.2`–`v1.0.4` (EN)
+- [`docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore`](./docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore) — Origem conceitual, `@hermes-hesperis` e racional ISA-101 / HP-HMI (EN)
+- [`docs/QA_AND_SECURITY.md`](./docs/QA_AND_SECURITY.md) — Pirâmide de QA em 4 camadas, headers de segurança, bootstrap guard e `npm audit` (EN)
+- [`docs/PRODUCTION_RUNBOOK.md`](./docs/PRODUCTION_RUNBOOK.md) — Operação em produção, janela de 6h do Neon Free e procedimento de rollback (EN)
+- [`README.md`](./README.md) — English version of this documentation
+- [`LICENSE`](./LICENSE) — Termos de uso do repositório (`All Rights Reserved`)
