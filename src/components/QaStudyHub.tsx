@@ -333,7 +333,7 @@ const LAB_COMMS = [
       "Only ACT-ADM-01 and ACT-AUD-01 hold audit:read permission to inspect the Dual Audit Trail. Every REJECTED, FAILED and QA_INJECTED_FAULT attempt survives rollbacks and Workspace Epoch resets.",
   },
   {
-    sender: "Hermes",
+    sender: "Hermes Hesgrid",
     code: "AI COLLABORATOR",
     role: "Project Documentation & QA Support",
     tag: "TRACEABILITY",
