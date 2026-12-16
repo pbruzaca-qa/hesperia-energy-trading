@@ -58,7 +58,7 @@ npm.cmd run test:unit; npm.cmd run test:integration; npm.cmd run test:e2e
 > A documentação técnica detalhada do repositório é mantida em inglês.
 
 - [`docs/ARCHITECTURE_DECISIONS.md`](./docs/ARCHITECTURE_DECISIONS.md) — Decisões de engenharia das Etapas 1–9 e `v1.0.2`–`v1.0.4` (EN)
-- [`docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore`](./docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore) — Origem conceitual, `@hermes-hesperis` e racional ISA-101 / HP-HMI (EN)
+- [`docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore`](./docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore) — Origem conceitual, `@hermes-hesgrid` e racional ISA-101 / HP-HMI (EN)
 - [`docs/QA_AND_SECURITY.md`](./docs/QA_AND_SECURITY.md) — Pirâmide de QA em 4 camadas, headers de segurança, bootstrap guard e `npm audit` (EN)
 - [`docs/PRODUCTION_RUNBOOK.md`](./docs/PRODUCTION_RUNBOOK.md) — Operação em produção, janela de 6h do Neon Free e procedimento de rollback (EN)
 - [`README.md`](./README.md) — English version of this documentation

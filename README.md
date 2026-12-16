@@ -56,7 +56,7 @@ npm.cmd run test:unit; npm.cmd run test:integration; npm.cmd run test:e2e
 ## Documentation
 
 - [`docs/ARCHITECTURE_DECISIONS.md`](./docs/ARCHITECTURE_DECISIONS.md) — Engineering decisions across Stages 1–9 and `v1.0.2`–`v1.0.4`
-- [`docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore`](./docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore) — Naming lore, `@hermes-hesperis`, and ISA-101 / HP-HMI rationale
+- [`docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore`](./docs/ARCHITECTURE_DECISIONS.md#trivia--ecosystem-lore) — Naming lore, `@hermes-hesgrid`, and ISA-101 / HP-HMI rationale
 - [`docs/QA_AND_SECURITY.md`](./docs/QA_AND_SECURITY.md) — 4-layer QA pyramid, security headers, bootstrap guard, and `npm audit`
 - [`docs/PRODUCTION_RUNBOOK.md`](./docs/PRODUCTION_RUNBOOK.md) — Production operations, Neon Free 6h window, and rollback procedure
 - [`README.pt-BR.md`](./README.pt-BR.md) — Versão em Português (Brasil)
