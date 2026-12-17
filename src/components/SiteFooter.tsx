@@ -25,7 +25,7 @@ export function SiteFooter({ variant = "static" }: SiteFooterProps) {
 
       <footer className="border-t border-border bg-surface">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-3.5 text-[11px] text-ink-secondary">
-          <span>&copy; 2026 Hesperis Grid &bull; All Rights Reserved.</span>
+          <span>&copy; 2026 Hesperis Grid &bull; All Rights Reserved</span>
           <span className="text-[11px] text-slate-600">
             {FOOTER_IMPACT_PHRASE}
           </span>
