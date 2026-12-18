@@ -14,6 +14,15 @@ Simulated international energy enterprise platform and transversal QA System Und
 
 ---
 
+<details>
+<summary>Preview — 30s Trailer</summary>
+
+https://github.com/user-attachments/assets/9756bca3-21a1-4f45-ab9d-e08d88ca31f4
+
+</details>
+
+---
+
 ## Highlights
 
 - **1-Click Isolated Sandboxes:** Deterministic 12-month seed across **53 PostgreSQL tables** (`0000`–`0004`) per `hesperis_session`.
