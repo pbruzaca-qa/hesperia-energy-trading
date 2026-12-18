@@ -14,6 +14,14 @@ Plataforma corporativa internacional simulada do setor de energia e *System Unde
 
 ---
 
+<details>
+  <summary>Prévia — Trailer de 30s (em inglês)</summary>
+https://github.com/user-attachments/assets/3fcb6e1a-2ecf-4627-9321-abd345947316
+
+</details>
+
+---
+
 ## Destaques
 
 - **Sandboxes Isolados em 1 Clique:** Seed determinístico de 12 meses em **53 tabelas PostgreSQL** (`0000`–`0004`) por `hesperis_session`.
